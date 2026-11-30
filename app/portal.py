@@ -4,6 +4,9 @@ import html, ipaddress, json, os, socket, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 POOL = ipaddress.ip_network(os.environ.get("VPN_CLIENT_POOL", "172.16.201.0/24"))
+# Private Link does not preserve the client IP: through the environment's private endpoint the app
+# sees a NAT address from the shared range 100.64.0.0/10 (observed in the lab run: 100.100.x.x).
+PL_NAT = ipaddress.ip_network("100.64.0.0/10")
 REGION = os.environ.get("PORTAL_REGION", "indonesiacentral")
 REVISION = os.environ.get("CONTAINER_APP_REVISION", "local")
 REPLICA = socket.gethostname()
@@ -16,14 +19,17 @@ def client_view(headers, peer):
         ip = ipaddress.ip_address(first)
         in_pool = ip in POOL
         private = ip.is_private
+        pl_nat = ip in PL_NAT
     except ValueError:
-        in_pool, private = False, False
+        in_pool, private, pl_nat = False, False, False
     xh = {k: v for k, v in headers.items() if k.lower().startswith("x-") and "cookie" not in k.lower()}
     return {
         "clientIp": first,
         "forwardedChain": chain,
         "inVpnPool": in_pool,
         "privateSource": private,
+        "privateLinkNat": pl_nat,
+        "path": "vpn-pool" if in_pool else ("private-endpoint" if pl_nat else ("private" if private else "public")),
         "host": headers.get("Host", ""),
         "scheme": headers.get("X-Forwarded-Proto", "http"),
         "userAgent": headers.get("User-Agent", ""),
@@ -101,6 +107,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json.dumps(view, indent=2), "application/json")
         if view["inVpnPool"]:
             badge = '<span class="badge ok">&#10003; Connected through the Contoso VPN (client IP from the P2S pool)</span>'
+        elif view["privateLinkNat"]:
+            badge = ('<span class="badge ok">&#10003; Reached through the private endpoint (Azure Private Link)</span>'
+                     '<p style="color:#616161;font-size:13px;margin:10px 0 0">Private Link translates the source address, so the app sees '
+                     'a 100.64.0.0/10 address instead of your VPN IP. The environment has public network access disabled: '
+                     'this page only loads through the tunnel.</p>')
         elif view["privateSource"]:
             badge = '<span class="badge ok">&#10003; Reached over a private network path</span>'
         else:
