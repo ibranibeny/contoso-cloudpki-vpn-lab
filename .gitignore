@@ -1,3 +1,5 @@
-node_modules/
-dist/
-.DS_Store
+.state/
+*.pfx
+*.pem
+*.key
+__pycache__/

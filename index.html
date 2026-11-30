@@ -1,0 +1,1190 @@
+<!doctype html>
+<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contoso Cloud PKI VPN lab — iPhone, IKEv2, Azure Private Link</title><meta name="description" content="Hands-on workshop: Microsoft Cloud PKI certificates on an Intune-managed iPhone, IKEv2/IPsec point-to-site VPN to Azure, and a private Container Apps portal, deployed with Bicep in Indonesia Central.">
+<meta property="og:title" content="Contoso Cloud PKI VPN lab — iPhone, IKEv2, Azure Private Link"><meta property="og:description" content="Hands-on workshop: Microsoft Cloud PKI certificates on an Intune-managed iPhone, IKEv2/IPsec point-to-site VPN to Azure, and a private Container Apps portal, deployed with Bicep in Indonesia Central."><meta property="og:type" content="website">
+<link rel="icon" href="assets/icons/vgw.svg"><link rel="stylesheet" href="assets/css/site.css"></head>
+<body>
+<header class="top"><button class="burger" aria-label="Menu">&#9776;</button><span class="mslogo"><i style="background:#f25022"></i><i style="background:#7fba00"></i><i style="background:#00a4ef"></i><i style="background:#ffb900"></i></span>
+<span class="title">Contoso Cloud PKI VPN lab<small>iPhone · IKEv2 · Azure Private Link</small></span><span class="spacer"></span>
+<div class="progress" title="Progress"><b></b></div><a class="tbtn" href="https://github.com/ibranibeny/contoso-cloudpki-vpn-lab" target="_blank" rel="noopener">GitHub</a><button class="tbtn" id="themeBtn">Dark</button></header>
+<nav class="side" aria-label="Chapters"><div class="grp">Overview</div><a class="item" href="#overview"><span class="num">1</span><span>Overview: PKI, Cloud PKI and the demo</span><span class="dur">10 min</span></a><a class="item" href="#pki0"><span class="num">2</span><span>PKI from zero (animated)</span><span class="dur">8 min</span></a><div class="grp">Concepts deep dive</div><a class="item" href="#pki"><span class="num">3</span><span>Deep dive: chain of trust</span><span class="dur">8 min</span></a><a class="item" href="#cloudpki"><span class="num">4</span><span>Deep dive: Cloud PKI issuance</span><span class="dur">8 min</span></a><a class="item" href="#tunnel"><span class="num">5</span><span>Deep dive: how the iPhone gets in</span><span class="dur">8 min</span></a><div class="grp">Architecture</div><a class="item" href="#architecture"><span class="num">6</span><span>Architecture &amp; decisions</span><span class="dur">10 min</span></a><div class="grp">Hands-on labs</div><a class="item" href="#lab0"><span class="num">7</span><span>Lab 0 · Prerequisites</span><span class="dur">5 min</span></a><a class="item" href="#lab1"><span class="num">8</span><span>Lab 1 · Deploy with Bicep</span><span class="dur">45 min</span></a><a class="item" href="#lab2"><span class="num">9</span><span>Lab 2 · Cloud PKI CAs</span><span class="dur">10 min</span></a><a class="item" href="#lab3"><span class="num">10</span><span>Lab 3 · Trust the CAs</span><span class="dur">10 min</span></a><a class="item" href="#lab4"><span class="num">11</span><span>Lab 4 · Intune profiles</span><span class="dur">15 min</span></a><a class="item" href="#lab5"><span class="num">12</span><span>Lab 5 · Cloudflare DNS</span><span class="dur">10 min</span></a><a class="item" href="#lab6"><span class="num">13</span><span>Lab 6 · iPhone</span><span class="dur">10 min</span></a><a class="item" href="#lab7"><span class="num">14</span><span>Lab 7 · Validate</span><span class="dur">10 min</span></a><div class="grp">Run it</div><a class="item" href="#operate"><span class="num">15</span><span>Operate &amp; clean up</span><span class="dur">5 min</span></a><a class="item" href="#code"><span class="num">16</span><span>Bicep &amp; scripts</span><span class="dur"></span></a><a class="item" href="#refs"><span class="num">17</span><span>References</span><span class="dur"></span></a></nav>
+<main><section class="chapter" id="overview" data-title="Overview: PKI, Cloud PKI and the demo" hidden>
+<div class="hero"><div class="eyebrow">Contoso · hands-on workshop · Indonesia Central</div>
+<h1>Cloud PKI certificates as the key to a private company portal</h1>
+<p>An iPhone managed by Intune receives a certificate from <b>Microsoft Cloud PKI</b>, uses it to open an <b>IKEv2/IPsec</b> point-to-site tunnel to an <b>Azure VPN gateway</b>, and reaches a company portal on <b>Azure Container Apps</b> that is only published through <b>Azure Private Link</b>.</p>
+<span class="chip">⏱ about 3 hours incl. gateway build</span><span class="chip">🧩 Bicep + Cloud Shell</span><span class="chip">📱 iPhone (Intune-enrolled)</span><span class="chip">🌏 indonesiacentral</span></div>
+<h3>Concepts first: three questions before any portal screen</h3>
+<p class="lead">The demo only lands when the audience knows how a VPN can trust a phone it has never seen, and what Microsoft Cloud PKI takes off your hands. Walk these three pictures before Lab 0.</p>
+<div class="grid3">
+<div class="tile"><img class="ic" src="assets/icons/cert.svg" alt=""><b>① What is PKI?</b><p>Keys, certificates and certification authorities: the trust system behind every certificate login.</p></div>
+<div class="tile" style="border-top-color:var(--purple)"><img class="ic" src="assets/icons/intune.svg" alt=""><b>② What is Microsoft Cloud PKI?</b><p>The same PKI building blocks, run by Microsoft as a service inside Intune.</p></div>
+<div class="tile" style="border-top-color:var(--teal)"><img class="ic" src="assets/icons/vgw.svg" alt=""><b>③ How does this demo use them?</b><p>Cloud PKI issues the iPhone's certificate; the Azure VPN gateway is the party that checks it.</p></div>
+</div>
+
+<h3>① What is PKI?</h3>
+<p class="kbd-hint">Audience new to PKI? Play the 10-scene animated story first: <a href="#pki0"><b>PKI from zero &#8594;</b></a></p>
+<p><b>Public key infrastructure (PKI)</b> is the set of keys, certificates, certification authorities (CAs) and rules that lets two parties who have never met trust each other. Think of a passport: an authority checks who you are and issues a document, and a border officer accepts it because they trust the issuer, not because they know you.</p>
+<div class="grid2">
+<div class="card"><b>🔑 Key pair</b><p>A <b>private key</b> that signs and never leaves its owner, and a <b>public key</b> that anyone can use to check those signatures.</p></div>
+<div class="card"><b>📄 Certificate</b><p>A CA's signed statement: <i>this public key belongs to this identity</i>, valid between two dates, for specific uses (Extended Key Usage, EKU), with the URLs of the CA's revocation list (CRL) and issuer certificate (AIA).</p></div>
+<div class="card"><b>🏛 Certification authorities</b><p>A <b>root CA</b> is self-signed and is the trust anchor. It signs an <b>issuing CA</b> (also called intermediate or subordinate), which signs device and user certificates. Trust flows down this chain.<span class="src"><a href="#refs" class="jump" title="Microsoft Cloud PKI fundamentals">3</a></span></p></div>
+<div class="card"><b>✅ Relying party</b><p>The service that checks a certificate: the chain up to a trusted root, the dates, the EKU, revocation, and proof that the client really holds the private key.</p></div>
+</div>
+<p>Press <b>Next</b> (or <kbd>Space</kbd>) to build the picture one role at a time.</p>
+<div class="diagram" data-dg="pkiarch"></div><div class="note "><b>Why a copied certificate is not enough</b>A certificate is public information. The relying party also makes the client sign fresh data with its private key, so only the device that holds the key can use the certificate. With Intune SCEP profiles the key pair is generated on the device itself.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span></div>
+
+<h3>② What is Microsoft Cloud PKI?</h3>
+<p><b>Microsoft Cloud PKI</b> is a managed PKI service built into Microsoft Intune. You create the certification authorities in the Intune admin center, and Intune automates issuing, renewing and revoking certificates for Intune-managed devices, without on-premises CA servers, NDES, certificate connectors or HSM hardware.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span> The picture compares it with the PKI you would otherwise build yourself.</p>
+<div class="diagram" data-dg="cpkiarch"></div>
+<div class="grid3">
+<div class="tile" style="border-top-color:var(--purple)"><img class="ic" src="assets/icons/intune.svg" alt=""><b>Microsoft runs</b><p>The root and issuing CA service, CA keys in Azure Managed HSM for licensed tenants, a SCEP registration authority for each issuing CA, and hosted CRL and AIA endpoints.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span></p></div>
+<div class="tile"><img class="ic" src="assets/icons/cert.svg" alt=""><b>You decide</b><p>The hierarchy (Cloud PKI root, or an issuing CA anchored to your own root), EKUs, key size, validity, which groups get which profiles, and which relying parties trust the CAs.<span class="src"><a href="#refs" class="jump" title="Microsoft Cloud PKI deployment models">4</a>,<a href="#refs" class="jump" title="Configure root and issuing CA for Microsoft Cloud PKI">2</a></span></p></div>
+<div class="tile" style="border-top-color:var(--teal)"><img class="ic" src="assets/icons/devices.svg" alt=""><b>Know the limits</b><p>Client certificates for Intune-managed devices through SCEP profiles; up to three CAs per tenant; a Cloud PKI licence on top of Intune Plan 1 or Plan 2.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span></p></div>
+</div>
+
+<h3>③ How this demo uses them</h3>
+<p>Every PKI role from picture ① has a concrete owner in this lab:</p>
+<table class="t"><thead><tr><th>PKI role</th><th>In this demo</th><th>Built in</th></tr></thead><tbody><tr><td>Root CA (trust anchor)</td><td><b>Contoso VPN Root CA</b>, a Cloud PKI root CA</td><td>Lab 2</td></tr><tr><td>Issuing CA</td><td><b>Contoso VPN Issuing CA</b>, a Cloud PKI issuing CA with the Client Authentication EKU</td><td>Lab 2</td></tr><tr><td>Registration authority</td><td>The Cloud PKI SCEP service, called by the Intune SCEP certificate profile</td><td>Lab 4</td></tr><tr><td>Subscriber</td><td>The Intune-managed iPhone; its key pair is generated on the phone</td><td>Lab 4 + 6</td></tr><tr><td>Relying party</td><td>The Azure VPN gateway (point-to-site, IKEv2, certificate authentication), with the root and issuing CA uploaded as trusted</td><td>Lab 3</td></tr><tr><td>Revocation</td><td>Intune revokes and removes the iPhone's certificate on wipe, retire or unenroll.<span class="src"><a href="#refs" class="jump" title="Remove SCEP and PKCS certificates in Microsoft Intune">5</a></span> The gateway blocks client certificates whose thumbprints you add to its revoked list;<span class="src"><a href="#refs" class="jump" title="Configure server settings for P2S certificate authentication">10</a></span> Learn doesn't describe CRL checking by the gateway <b>⚠ PoC</b></td><td>Operate</td></tr><tr><td>Server identities (not Cloud PKI)</td><td>The gateway presents a Microsoft-managed certificate; <code>portal.contoso.day</code> uses a certificate from a public CA</td><td>Lab 1 + 5</td></tr></tbody></table>
+<h3>Architecture at a glance</h3>
+<p>Press <b>Next</b> (or <kbd>Space</kbd>) to walk the request path build by build.</p>
+<div class="diagram" data-dg="solution"></div>
+<h3>What the audience will see</h3>
+<div class="grid3">
+<div class="tile"><img class="ic" src="assets/icons/cert.svg" alt=""><b>No password, no shared secret</b><p>The VPN trusts a certificate that Cloud PKI issued to a managed device. Wipe, retire or unenroll the device and the certificate is revoked and removed.</p></div>
+<div class="tile" style="border-top-color:var(--teal)"><img class="ic" src="assets/icons/vgw.svg" alt=""><b>Native iPhone VPN</b><p>No VPN app to install: the built-in IKEv2 client, configured by an Intune VPN profile.</p></div>
+<div class="tile" style="border-top-color:var(--purple)"><img class="ic" src="assets/icons/pe.svg" alt=""><b>Portal invisible from the internet</b><p>The Container Apps environment has public network access disabled; the only door is a private endpoint inside the VNet.</p></div>
+</div>
+<h3>Agenda</h3>
+<table class="t"><thead><tr><th>Part</th><th>What happens</th><th>Time</th></tr></thead><tbody><tr><td>Overview</td><td>What the demo shows, PKI and Cloud PKI architecture, how the demo maps to them</td><td>10 min</td></tr><tr><td>PKI from zero</td><td>Animated story for people with no PKI background: keys, signature, certificate, CA, chain of trust, revocation</td><td>8 min</td></tr><tr><td>Concepts deep dive</td><td>Chain of trust, Cloud PKI issuance (A1–A5), IKEv2 with certificates, the iPhone DNS catch</td><td>20 min</td></tr><tr><td>Lab 0–1</td><td>Check region availability, deploy the Azure side with Bicep (the VPN gateway takes 30–45 min)</td><td>50 min</td></tr><tr><td>Lab 2–4</td><td>Create the Cloud PKI CAs, trust them on the gateway, build the Intune profiles for iPhone</td><td>40 min</td></tr><tr><td>Lab 5–6</td><td>Cloudflare records for <code>vpn.contoso.day</code> / <code>portal.contoso.day</code>, connect from the iPhone</td><td>20 min</td></tr><tr><td>Lab 7 + operate</td><td>Validate with logs, troubleshoot, revoke, clean up</td><td>20 min</td></tr></tbody></table><div class="note "><b>Honesty markers used in this guide</b><span class='real'>REAL</span> screenshots come from the Contoso lab subscription and tenant (<code>bibrani@contoso.day</code>). <span class='illus'>ILLUSTRATION</span> marks drawings, such as iPhone screens. Statements are linked to Microsoft Learn; behaviour that Learn doesn't document is flagged <b>⚠ PoC</b>.</div></section>
+<section class="chapter" id="pki0" data-title="PKI from zero (animated)" hidden>
+<h2 class="ch">PKI from zero: a 10-scene animated story</h2>
+<p class="lead">No security background needed. Follow Budi's iPhone as it learns to prove who it is: first with a password (and why that fails), then with keys, a signature and a certificate. Press <b>Next</b> or <kbd>Space</kbd> for each scene, <b>&#8635;</b> to replay one, or <b>Auto</b> to play them all.</p>
+<p class="kbd-hint">Presenter tip: pause after each scene and ask the audience what they think happens next.</p>
+<div class="diagram story" data-story="pki0"><svg viewBox="0 0 960 420" role="img" aria-label="PKI explained step by step"><defs>
+<symbol id="st-phone" viewBox="0 0 80 140"><rect x="2" y="2" width="76" height="136" rx="14" fill="#1f2a37"/><rect x="7" y="12" width="66" height="112" rx="8" fill="#e6f2fb"/><rect x="28" y="5" width="24" height="4" rx="2" fill="#3c4a5a"/><rect x="30" y="129" width="20" height="3" rx="1.5" fill="#56677a"/></symbol>
+<symbol id="st-key" viewBox="0 0 84 34"><circle cx="17" cy="17" r="11" fill="none" stroke="currentColor" stroke-width="7"/><rect x="26" y="13" width="56" height="8" rx="2" fill="currentColor"/><rect x="58" y="19" width="7" height="9" rx="1" fill="currentColor"/><rect x="70" y="19" width="7" height="12" rx="1" fill="currentColor"/></symbol>
+<symbol id="st-vault" viewBox="0 0 60 60"><rect x="3" y="3" width="54" height="54" rx="8" fill="#605e5c"/><rect x="9" y="9" width="42" height="42" rx="5" fill="#8a8886"/><circle cx="30" cy="30" r="11" fill="#c8c6c4" stroke="#3b3a39" stroke-width="3"/><path d="M30 19v22M19 30h22" stroke="#3b3a39" stroke-width="3"/></symbol>
+<symbol id="st-lock" viewBox="0 0 30 34"><path d="M8 15v-5a7 7 0 0 1 14 0v5" fill="none" stroke="#323130" stroke-width="3.5"/><rect x="3" y="14" width="24" height="18" rx="4" fill="#ffb900"/><circle cx="15" cy="23" r="3" fill="#323130"/></symbol>
+<symbol id="st-ca" viewBox="0 0 160 110"><path d="M80 4 152 34H8z" fill="currentColor"/><rect x="14" y="38" width="132" height="8" fill="currentColor"/><g fill="currentColor" opacity=".8"><rect x="22" y="50" width="14" height="44"/><rect x="52" y="50" width="14" height="44"/><rect x="94" y="50" width="14" height="44"/><rect x="124" y="50" width="14" height="44"/></g><rect x="8" y="96" width="144" height="10" rx="2" fill="currentColor"/><circle cx="80" cy="24" r="7" fill="#fff"/></symbol>
+<symbol id="st-gate" viewBox="0 0 140 170"><rect x="8" y="34" width="124" height="136" fill="#d2d0ce"/><path d="M8 34V20h14v8h14v-8h14v8h14v-8h12v8h14v-8h14v8h14v-8h14V34z" fill="#d2d0ce"/><rect x="8" y="34" width="124" height="6" fill="#bebbb8"/><path d="M40 170V100a30 30 0 0 1 60 0v70z" fill="#323130"/><circle cx="70" cy="52" r="13" fill="#0078d4"/><path d="M64 52l4 4 8-9" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="st-server" viewBox="0 0 50 72"><rect x="2" y="2" width="46" height="20" rx="4" fill="#0f548c"/><rect x="2" y="26" width="46" height="20" rx="4" fill="#0078d4"/><rect x="2" y="50" width="46" height="20" rx="4" fill="#2b88d8"/><circle cx="10" cy="12" r="3" fill="#6bb700"/><circle cx="10" cy="36" r="3" fill="#6bb700"/><circle cx="10" cy="60" r="3" fill="#6bb700"/><rect x="18" y="10" width="24" height="4" rx="2" fill="#fff" opacity=".6"/><rect x="18" y="34" width="24" height="4" rx="2" fill="#fff" opacity=".6"/><rect x="18" y="58" width="24" height="4" rx="2" fill="#fff" opacity=".6"/></symbol>
+<symbol id="st-note" viewBox="0 0 90 50"><path d="M2 2h70l16 16v30H2z" fill="#fff" stroke="#8a8886" stroke-width="2"/><path d="M72 2v16h16" fill="#edebe9" stroke="#8a8886" stroke-width="2"/></symbol>
+<symbol id="st-wax" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#8661c5"/><circle cx="20" cy="20" r="11" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="3 3"/><path d="M20 12l2.4 5 5.4.6-4 3.7 1.1 5.3L20 24l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z" fill="#fff"/></symbol>
+<symbol id="st-ok" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#107c10"/><path d="M11 20.5l6 6 12-13" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="st-no" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#c50f1f"/><path d="M13 13l14 14M27 13 13 27" stroke="#fff" stroke-width="4" stroke-linecap="round"/></symbol>
+<symbol id="st-thief" viewBox="0 0 70 92"><path d="M35 3C19 3 9 15 9 31v7c0 6 3 10 8 12L5 90h60L53 50c5-2 8-6 8-12v-7C61 15 51 3 35 3z" fill="#3b3a39"/><ellipse cx="35" cy="33" rx="15" ry="14" fill="#e0c3a3"/><rect x="18" y="26" width="34" height="9" rx="4.5" fill="#1b1b1b"/><circle cx="28" cy="30.5" r="2" fill="#fff"/><circle cx="42" cy="30.5" r="2" fill="#fff"/></symbol>
+<symbol id="st-person" viewBox="0 0 60 80"><circle cx="30" cy="20" r="14" fill="currentColor"/><path d="M6 78c0-18 10-30 24-30s24 12 24 30z" fill="currentColor"/></symbol>
+<symbol id="st-clip" viewBox="0 0 120 140" preserveAspectRatio="none"><rect x="4" y="10" width="112" height="126" rx="8" fill="#fff" stroke="#8a8886" stroke-width="2"/><rect x="40" y="2" width="40" height="16" rx="5" fill="#8a8886"/></symbol>
+<symbol id="st-card" viewBox="0 0 120 76"><rect x="2" y="2" width="116" height="72" rx="8" fill="#fff" stroke="#0078d4" stroke-width="2.5"/><path d="M2 10a8 8 0 0 1 8-8h100a8 8 0 0 1 8 8v8H2z" fill="#0078d4"/><text x="60" y="14.5" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" letter-spacing="1">CERTIFICATE</text><rect x="10" y="28" width="60" height="6" rx="3" fill="#c7e0f4"/><rect x="10" y="40" width="74" height="6" rx="3" fill="#c7e0f4"/><rect x="10" y="52" width="48" height="6" rx="3" fill="#c7e0f4"/><circle cx="98" cy="52" r="11" fill="#ffb900"/><circle cx="98" cy="52" r="6" fill="none" stroke="#fff" stroke-width="1.5"/></symbol>
+</defs><rect x="0" y="322" width="960" height="98" fill="#f3f2f1"/><line x1="0" y1="322" x2="960" y2="322" stroke="#e1dfdd" stroke-width="2"/><g class="sc" data-t="Meet the cast" data-c="Budi wants to open the company &lt;b&gt;portal&lt;/b&gt; from his iPhone. A &lt;b&gt;gate&lt;/b&gt; stands in front of it and must be sure it is really Budi's phone. A &lt;b&gt;Certificate Authority&lt;/b&gt; will help &amp;#8212; let's see how." data-dur="7000"><g class="a pop" style="--d:0.2s"><use href="#st-phone" x="85" y="180" width="70" height="124"/></g><g class="a fade" style="--d:0.5s"><text x="120" y="346" class="lbl">Budi's iPhone</text></g><g class="a pop" style="--d:0.9s"><use href="#st-gate" x="730" y="165" width="130" height="158"/><path d="M767 323V258a28 28 0 0 1 56 0v65z" fill="#8a5a2b"/><circle cx="812" cy="292" r="3" fill="#ffb900"/></g><g class="a fade" style="--d:1.1s"><text x="795" y="346" class="lbl">Company gate</text></g><g class="a pop" style="--d:1.3s"><use href="#st-server" x="886" y="240" width="50" height="72"/></g><g class="a fade" style="--d:1.4s"><text x="911" y="346" class="lbl">Portal</text></g><g class="a pop" style="--d:1.8s"><use href="#st-ca" x="400" y="30" width="160" height="110" color="#8661c5"/></g><g class="a fade" style="--d:2.0s"><text x="480" y="162" class="lbl">Certificate Authority (CA)</text></g><g class="a pop" style="--d:2.6s"><path d="M600 96 h170 a10 10 0 0 1 10 10 v30 a10 10 0 0 1 -10 10 h-89.0 l-12 14 l-4 -14 h-65.0 a10 10 0 0 1 -10 -10 v-30 a10 10 0 0 1 10 -10z" fill="#fff" stroke="#0078d4" stroke-width="2"/><text x="685.0" y="118" class="bt">Is this really</text><text x="685.0" y="135" class="bt">Budi's phone?</text></g><g class="a pulse" style="--d:3.3s"><text x="820" y="150" class="qm">?</text></g></g><g class="sc" data-t="Why not just a password?" data-c="A password is a &lt;b&gt;shared secret&lt;/b&gt;: it travels over the network, so it can be phished or copied. Whoever holds a copy can pretend to be Budi. PKI uses a secret that &lt;b&gt;never leaves the phone&lt;/b&gt;." data-dur="8500"><use href="#st-phone" x="85" y="180" width="70" height="124"/><text x="120" y="346" class="lbl">Budi's iPhone</text><use href="#st-gate" x="730" y="165" width="130" height="158"/><path d="M767 323V258a28 28 0 0 1 56 0v65z" fill="#8a5a2b"/><circle cx="812" cy="292" r="3" fill="#ffb900"/><text x="795" y="346" class="lbl">Company gate</text><use href="#st-server" x="886" y="240" width="50" height="72"/><text x="911" y="346" class="lbl">Portal</text><g transform="translate(170,196)"><g class="a travel" style="--d:0.3s;--tx:560px;--t:2.6s"><use href="#st-note" x="0" y="0" width="90" height="50"/><text x="39.0" y="30.0" class="nt">P@ssw0rd!</text></g></g><g class="a pop" style="--d:1.1s"><use href="#st-thief" x="440" y="232" width="70" height="92"/></g><g class="a fade" style="--d:1.2s"><text x="475" y="346" class="lbl red">Attacker</text></g><g transform="translate(500,262)"><g class="a fly" style="--d:1.4s;--fx:-40px;--fy:-60px"><use href="#st-note" x="0" y="0" width="90" height="50"/><text x="39.0" y="30.0" class="nt red">copied!</text></g></g><g transform="translate(500,262)"><g class="a travel" style="--d:3.3s;--tx:235px;--ty:-62px;--t:2s"><use href="#st-note" x="0" y="0" width="90" height="50"/><text x="39.0" y="30.0" class="nt">P@ssw0rd!</text></g></g><g class="a pop" style="--d:5.1s"><use href="#st-ok" x="775" y="112" width="40" height="40"/></g><g class="a fade" style="--d:5.3s"><text x="795" y="100" class="lbl red">Attacker gets in!</text></g></g><g class="sc" data-t="Step 1 &#183; The phone makes a key pair" data-c="The phone creates two matching keys. The &lt;b&gt;private key&lt;/b&gt; is locked inside the phone and never leaves it. The &lt;b&gt;public key&lt;/b&gt; can be shared with anyone &amp;#8212; it can only &lt;b&gt;check&lt;/b&gt;, never create." data-dur="9000"><use href="#st-phone" x="380" y="95" width="120" height="210"/><text x="440" y="346" class="lbl">Budi's iPhone</text><use href="#st-gate" x="730" y="165" width="130" height="158"/><path d="M767 323V258a28 28 0 0 1 56 0v65z" fill="#8a5a2b"/><circle cx="812" cy="292" r="3" fill="#ffb900"/><text x="795" y="346" class="lbl">Company gate</text><use href="#st-server" x="886" y="240" width="50" height="72"/><text x="911" y="346" class="lbl">Portal</text><g class="a pop" style="--d:0.2s"><use href="#st-vault" x="410" y="172" width="60" height="60"/></g><g transform="translate(414,191)"><g class="a fly" style="--d:0.7s;--fx:-200px;--fy:-130px"><use href="#st-key" x="0" y="0" width="52" height="20" color="#ffb900"/></g></g><g class="a flash" style="--d:0.7s"><text x="215" y="52" class="lbl gold">private key</text></g><g class="a pop" style="--d:2.7s"><use href="#st-lock" x="448" y="214" width="22" height="26"/></g><g class="a fade" style="--d:2.9s"><text x="300" y="200" class="lbl gold ae">Private key:</text><text x="300" y="220" class="sm ae">locked inside the phone</text><text x="300" y="238" class="sm ae">never leaves it</text></g><g class="a pop" style="--d:3.6s"><use href="#st-key" x="528" y="104" width="70" height="28" color="#0078d4"/></g><g class="a fade" style="--d:3.7s"><text x="563" y="92" class="lbl blue">public key</text><text x="563" y="152" class="sm">safe to share</text></g><g class="a fade" style="--d:4.2s"><use href="#st-person" x="640" y="26" width="36" height="48" color="#8a8886"/><text x="658" y="92" class="sm">anyone</text></g><g transform="translate(528,104)"><g class="a travel" style="--d:4.4s;--tx:240px;--ty:24px;--t:1.8s"><use href="#st-key" x="0" y="0" width="56" height="22" color="#0078d4"/></g></g><g transform="translate(528,104)"><g class="a travel" style="--d:4.7s;--tx:110px;--ty:-56px;--t:1.5s"><use href="#st-key" x="0" y="0" width="56" height="22" color="#0078d4"/></g></g><g class="a pop" style="--d:6.2s"><use href="#st-key" x="768" y="128" width="54" height="21" color="#0078d4"/></g><g class="a fade" style="--d:6.3s"><text x="795" y="120" class="sm">can only check</text></g></g><g class="sc" data-t="Step 2 &#183; Prove it with a signature" data-c="The gate sends a fresh random number. The phone &lt;b&gt;signs&lt;/b&gt; it with its private key. The gate checks the signature with the public key. Next time the number is different, so a copied answer is useless." data-dur="9500"><use href="#st-phone" x="85" y="180" width="70" height="124"/><text x="120" y="346" class="lbl">Budi's iPhone</text><use href="#st-gate" x="730" y="165" width="130" height="158"/><path d="M767 323V258a28 28 0 0 1 56 0v65z" fill="#8a5a2b"/><circle cx="812" cy="292" r="3" fill="#ffb900"/><text x="795" y="346" class="lbl">Company gate</text><use href="#st-server" x="886" y="240" width="50" height="72"/><text x="911" y="346" class="lbl">Portal</text><use href="#st-key" x="768" y="128" width="54" height="21" color="#0078d4"/><g class="a fade" style="--d:0.3s"><text x="640" y="150" class="lbl blue">1 &#183; random challenge</text></g><g transform="translate(735,196)"><g class="a travel" style="--d:0.4s;--tx:-560px;--t:2.4s"><use href="#st-note" x="0" y="0" width="90" height="50"/><text x="39.0" y="30.0" class="nt">48213</text></g></g><g class="a pop" style="--d:2.8s"><g transform="translate(170,196)"><use href="#st-note" x="0" y="0" width="90" height="50"/><text x="39.0" y="30.0" class="nt">48213</text><use href="#st-wax" x="60" y="22" width="30" height="30"/></g></g><g class="a fade" style="--d:2.9s"><text x="320" y="182" class="lbl purple">2 &#183; signed with the private key</text></g><g transform="translate(170,196)"><g class="a travel" style="--d:3.8s;--tx:560px;--t:2.4s"><use href="#st-note" x="0" y="0" width="90" height="50"/><text x="39.0" y="30.0" class="nt">48213</text><use href="#st-wax" x="60" y="22" width="30" height="30"/></g></g><g class="a pop" style="--d:6.2s"><use href="#st-ok" x="872" y="122" width="36" height="36"/></g><g class="a fade" style="--d:6.4s"><text x="760" y="100" class="lbl green">3 &#183; checked with the public key</text></g></g><g class="sc" data-t="Step 3 &#183; Whose key is it?" data-c="A public key carries no name. An attacker can make his own key pair and also claim to be Budi. The gate needs someone it trusts to &lt;b&gt;vouch&lt;/b&gt; for which key belongs to whom." data-dur="8000"><use href="#st-phone" x="85" y="180" width="70" height="124"/><text x="120" y="346" class="lbl">Budi's iPhone</text><use href="#st-gate" x="730" y="165" width="130" height="158"/><path d="M767 323V258a28 28 0 0 1 56 0v65z" fill="#8a5a2b"/><circle cx="812" cy="292" r="3" fill="#ffb900"/><text x="795" y="346" class="lbl">Company gate</text><use href="#st-server" x="886" y="240" width="50" height="72"/><text x="911" y="346" class="lbl">Portal</text><g class="a pop" style="--d:0.2s"><use href="#st-thief" x="440" y="232" width="70" height="92"/></g><g class="a fade" style="--d:0.3s"><text x="475" y="346" class="lbl red">Attacker</text></g><g class="a fade" style="--d:0.8s"><path d="M160 120 h100 a10 10 0 0 1 10 10 v20 a10 10 0 0 1 -10 10 h-100 a10 10 0 0 1 -10 -10 v-20 a10 10 0 0 1 10 -10z" fill="#fff" stroke="#0078d4" stroke-width="2"/><text x="210.0" y="142" class="bt">I'm Budi!</text></g><g transform="translate(170,196)"><g class="a arrive" style="--d:0.9s;--tx:574px;--ty:-84px;--t:2s"><use href="#st-key" x="0" y="0" width="50" height="20" color="#0078d4"/></g></g><g class="a fade" style="--d:1.8s"><path d="M510 186 h130 a10 10 0 0 1 10 10 v20 a10 10 0 0 1 -10 10 h-130 a10 10 0 0 1 -10 -10 v-20 a10 10 0 0 1 10 -10z" fill="#fff" stroke="#0078d4" stroke-width="2"/><text x="575.0" y="208" class="bt">No, I'm Budi!</text></g><g transform="translate(520,236)"><g class="a arrive" style="--d:1.9s;--tx:284px;--ty:-124px;--t:1.8s"><use href="#st-key" x="0" y="0" width="50" height="20" color="#8a8886"/></g></g><g class="a pulse" style="--d:4.0s"><text x="890" y="205" class="qm">?</text></g><g class="a fade" style="--d:4.2s"><text x="795" y="92" class="lbl">Which key is the real Budi?</text></g></g><g class="sc" data-t="Step 4 &#183; The certificate: an ID card for the key" data-c="The phone sends its public key &amp;#8212; never the private key &amp;#8212; to the &lt;b&gt;Certificate Authority&lt;/b&gt;. The CA checks who is asking, then signs an ID card that binds &lt;b&gt;name &amp;#8596; public key&lt;/b&gt;, with validity dates and allowed use. That signed card is the &lt;b&gt;certificate&lt;/b&gt;." data-dur="10000"><use href="#st-phone" x="85" y="180" width="70" height="124"/><text x="120" y="346" class="lbl">Budi's iPhone</text><use href="#st-ca" x="400" y="30" width="160" height="110" color="#8661c5"/><text x="480" y="162" class="lbl">Certificate Authority (CA)</text><g opacity=".35"><use href="#st-gate" x="730" y="165" width="130" height="158"/><path d="M767 323V258a28 28 0 0 1 56 0v65z" fill="#8a5a2b"/><circle cx="812" cy="292" r="3" fill="#ffb900"/><use href="#st-server" x="886" y="240" width="50" height="72"/></g><g transform="translate(170,190)"><g class="a travel" style="--d:0.3s;--tx:250px;--ty:-110px;--t:2.3s"><use href="#st-note" x="0" y="0" width="90" height="50"/><text x="39.0" y="30.0" class="nt">Request</text><use href="#st-key" x="14" y="30" width="34" height="13" color="#0078d4"/></g></g><g class="a fade" style="--d:0.4s"><text x="255" y="118" class="sm">request + public key</text></g><g class="a pop" style="--d:2.6s"><use href="#st-clip" x="596" y="24" width="180" height="132"/></g><g class="a fade" style="--d:2.9s"><text x="614" y="66" class="ck as">&#10003; managed device</text></g><g class="a fade" style="--d:3.3s"><text x="614" y="92" class="ck as">&#10003; right user</text></g><g class="a fade" style="--d:3.7s"><text x="614" y="118" class="ck as">&#10003; not tampered</text></g><g class="a pop" style="--d:4.1s"><use href="#st-wax" x="462" y="96" width="36" height="36"/></g><g transform="translate(168,172)"><g class="a fly" style="--d:4.6s;--fx:252px;--fy:-132px;--t:2.2s"><rect x="0" y="0" width="236" height="150" rx="12" fill="#fff" stroke="#0078d4" stroke-width="3"/><path d="M0 12a12 12 0 0 1 12-12h212a12 12 0 0 1 12 12v16H0z" fill="#0078d4"/><text x="118" y="20" class="ch">CERTIFICATE</text><text x="12" y="48" class="cf">Name: Budi's iPhone</text><text x="12" y="70" class="cf">Public key:</text><use href="#st-key" x="84" y="58" width="44" height="17" color="#0078d4"/><text x="12" y="92" class="cf">Valid: 1 year</text><text x="12" y="114" class="cf">Use: client authentication</text><text x="12" y="136" class="cf">Signed by: Contoso Issuing CA</text><use href="#st-wax" x="192" y="84" width="34" height="34"/></g></g><g class="a fade" style="--d:6.9s"><text x="565" y="236" class="lbl blue">binds name &#8596; public key</text><text x="565" y="258" class="sm">signed by the CA</text></g></g><g class="sc" data-t="Step 5 &#183; The chain of trust" data-c="Who vouches for the CA? A higher CA. The &lt;b&gt;root CA&lt;/b&gt; is the anchor everyone agrees to trust. It signs the &lt;b&gt;issuing CA&lt;/b&gt;, which signs device certificates. The gate keeps the root (and the issuing CA) on its trusted list and follows the chain." data-dur="9500"><use href="#st-phone" x="85" y="180" width="70" height="124"/><text x="120" y="346" class="lbl">Budi's iPhone</text><use href="#st-card" x="160" y="140" width="64" height="41"/><use href="#st-gate" x="730" y="165" width="130" height="158"/><path d="M767 323V258a28 28 0 0 1 56 0v65z" fill="#8a5a2b"/><circle cx="812" cy="292" r="3" fill="#ffb900"/><text x="795" y="346" class="lbl">Company gate</text><use href="#st-server" x="886" y="240" width="50" height="72"/><text x="911" y="346" class="lbl">Portal</text><g class="a pop" style="--d:0.2s"><use href="#st-ca" x="428" y="6" width="104" height="72" color="#ffb900"/></g><g class="a fade" style="--d:0.4s"><text x="560" y="40" class="lbl gold as">Root CA</text><text x="560" y="58" class="sm as">the trust anchor</text></g><g class="a pop" style="--d:0.8s"><use href="#st-ca" x="428" y="118" width="104" height="72" color="#8661c5"/></g><g class="a fade" style="--d:1.0s"><text x="560" y="152" class="lbl purple as">Issuing CA</text><text x="560" y="170" class="sm as">signed by the root</text></g><g class="a draw" style="--d:1.3s"><path d="M428 50C380 70 380 140 428 160" fill="none" stroke="#c19c00" stroke-width="3" pathLength="1"/></g><g class="a fade" style="--d:1.6s"><text x="372" y="108" class="sm">signs</text></g><g class="a pop" style="--d:1.9s"><use href="#st-card" x="436" y="232" width="88" height="56"/></g><g class="a fade" style="--d:2.1s"><text x="560" y="266" class="lbl blue as">Budi's certificate</text></g><g class="a draw" style="--d:2.3s"><path d="M428 168C380 188 380 240 434 258" fill="none" stroke="#8661c5" stroke-width="3" pathLength="1"/></g><g class="a fade" style="--d:2.6s"><text x="372" y="218" class="sm">signs</text></g><g class="a pop" style="--d:3.1s"><use href="#st-clip" x="748" y="12" width="196" height="128"/></g><g class="a fade" style="--d:3.3s"><text x="846" y="48" class="lbl">Trusted list</text></g><g class="a fade" style="--d:3.6s"><text x="764" y="80" class="ck as">&#10003; Contoso Root CA</text><text x="764" y="106" class="ck as">&#10003; Contoso Issuing CA</text></g><g transform="translate(400,262)"><g class="a travel" style="--d:4.2s;--ty:-212px;--t:2s"><circle r="8" fill="#0078d4"/></g></g><g class="a pop" style="--d:6.4s"><use href="#st-ok" x="906" y="160" width="36" height="36"/></g><g class="a fade" style="--d:6.5s"><text x="795" y="162" class="lbl green">chain ends at a root I trust</text></g></g><g class="sc" data-t="Step 6 &#183; Five checks at the gate" data-c="The phone shows its certificate and signs the challenge. In milliseconds the gate checks five things. All pass &amp;#8594; the encrypted tunnel opens and the portal is reachable." data-dur="10000"><use href="#st-phone" x="85" y="180" width="70" height="124"/><text x="120" y="346" class="lbl">Budi's iPhone</text><use href="#st-card" x="160" y="140" width="64" height="41"/><use href="#st-gate" x="730" y="165" width="130" height="158"/><text x="795" y="346" class="lbl">Company gate</text><use href="#st-server" x="886" y="240" width="50" height="72"/><text x="911" y="346" class="lbl">Portal</text><use href="#st-key" x="768" y="128" width="54" height="21" color="#0078d4"/><g class="door" style="--d:5.2s"><path d="M767 323V258a28 28 0 0 1 56 0v65z" fill="#8a5a2b"/><circle cx="812" cy="292" r="3" fill="#ffb900"/></g><g transform="translate(170,196)"><g class="a travel" style="--d:0.3s;--tx:560px;--t:2s"><use href="#st-card" x="0" y="0" width="64" height="41"/><use href="#st-wax" x="44" y="22" width="24" height="24"/></g></g><g class="a fade" style="--d:1.4s"><rect x="455" y="40" width="262" height="232" rx="12" fill="#fff" stroke="#0078d4" stroke-width="2"/><text x="586" y="68" class="lbl blue">The gate checks</text></g><g class="a pop" style="--d:1.8s"><use href="#st-ok" x="468" y="87" width="24" height="24"/></g><g class="a fade" style="--d:1.85s"><text x="500" y="104" class="cl as">signed by a CA I trust</text></g><g class="a pop" style="--d:2.35s"><use href="#st-ok" x="468" y="123" width="24" height="24"/></g><g class="a fade" style="--d:2.4000000000000004s"><text x="500" y="140" class="cl as">not expired</text></g><g class="a pop" style="--d:2.9000000000000004s"><use href="#st-ok" x="468" y="159" width="24" height="24"/></g><g class="a fade" style="--d:2.95s"><text x="500" y="176" class="cl as">allowed use: client auth</text></g><g class="a pop" style="--d:3.45s"><use href="#st-ok" x="468" y="195" width="24" height="24"/></g><g class="a fade" style="--d:3.5s"><text x="500" y="212" class="cl as">not on the revoked list</text></g><g class="a pop" style="--d:4.0s"><use href="#st-ok" x="468" y="231" width="24" height="24"/></g><g class="a fade" style="--d:4.050000000000001s"><text x="500" y="248" class="cl as">signature matches the key</text></g><g class="a draw" style="--d:5.8s"><path d="M160 300H905" fill="none" stroke="#107c10" stroke-width="5" stroke-dasharray="1" pathLength="1"/></g><g class="a fade" style="--d:6.6s"><text x="480" y="316" class="lbl green">encrypted tunnel open &#8594; portal reachable</text></g></g><g class="sc" data-t="Step 7 &#183; Lost phone? Revoke it" data-c="If the phone is lost or Budi leaves, IT &lt;b&gt;revokes&lt;/b&gt; the certificate. The revoked certificate goes on a list, and the gate refuses it &amp;#8212; even though the thief holds the phone." data-dur="9000"><g class="a dim" style="--d:0.4s"><use href="#st-phone" x="85" y="180" width="70" height="124"/></g><text x="120" y="346" class="lbl">Budi's iPhone</text><use href="#st-gate" x="730" y="165" width="130" height="158"/><path d="M767 323V258a28 28 0 0 1 56 0v65z" fill="#8a5a2b"/><circle cx="812" cy="292" r="3" fill="#ffb900"/><text x="795" y="346" class="lbl">Company gate</text><use href="#st-server" x="886" y="240" width="50" height="72"/><text x="911" y="346" class="lbl">Portal</text><use href="#st-ca" x="400" y="30" width="160" height="110" color="#8661c5"/><g class="a fade" style="--d:0.7s"><text x="120" y="166" class="lbl red">Lost!</text></g><g class="a pop" style="--d:1.2s"><use href="#st-thief" x="220" y="232" width="70" height="92"/><use href="#st-phone" x="282" y="262" width="22" height="38"/></g><g class="a fade" style="--d:1.3s"><text x="255" y="346" class="lbl red">Thief</text></g><g class="a pop" style="--d:1.9s"><use href="#st-person" x="312" y="34" width="40" height="54" color="#0078d4"/></g><g class="a fade" style="--d:2.0s"><text x="332" y="104" class="sm">IT admin</text></g><g class="a pop" style="--d:2.4s"><rect x="296" y="114" width="74" height="26" rx="13" fill="#c50f1f"/><text x="333" y="131.5" class="plc">Revoke</text></g><g class="a pop" style="--d:2.9s"><use href="#st-card" x="590" y="52" width="96" height="61"/><text x="638" y="92" class="rv" transform="rotate(-14 638 88)">REVOKED</text></g><g class="a pop" style="--d:3.5s"><use href="#st-clip" x="574" y="150" width="152" height="96"/></g><g class="a fade" style="--d:3.7s"><text x="650" y="186" class="lbl">Revoked list</text><text x="650" y="214" class="lbl red">&#10007; Budi's iPhone</text></g><g transform="translate(300,236)"><g class="a travel" style="--d:4.3s;--tx:440px;--ty:-30px;--t:1.9s"><use href="#st-card" x="0" y="0" width="64" height="41"/></g></g><g class="a pop" style="--d:6.3s"><use href="#st-no" x="775" y="112" width="40" height="40"/></g><g class="a fade" style="--d:6.5s"><text x="795" y="100" class="lbl red">Access denied</text></g></g><g class="sc" data-t="In this lab" data-c="&lt;b&gt;Microsoft Cloud PKI&lt;/b&gt; plays the Certificate Authority, &lt;b&gt;Intune&lt;/b&gt; delivers the certificate to the iPhone, the &lt;b&gt;Azure VPN gateway&lt;/b&gt; is the gate, and the portal runs on &lt;b&gt;Azure Container Apps&lt;/b&gt; behind Private Link." data-dur="8000"><use href="#st-phone" x="85" y="180" width="70" height="124"/><use href="#st-gate" x="730" y="165" width="130" height="158"/><path d="M767 323V258a28 28 0 0 1 56 0v65z" fill="#8a5a2b"/><circle cx="812" cy="292" r="3" fill="#ffb900"/><use href="#st-server" x="886" y="240" width="50" height="72"/><use href="#st-ca" x="400" y="30" width="160" height="110" color="#8661c5"/><g class="a pop" style="--d:0.3s"><rect x="320" y="148" width="320" height="28" rx="14" fill="#8661c5"/><rect x="324" y="151" width="22" height="22" rx="5" fill="#fff"/><image href="assets/icons/intune.svg" x="326" y="153" width="18" height="18"/><text x="352" y="167" class="pl">Microsoft Cloud PKI (root + issuing CA)</text></g><g class="a draw" style="--d:1.0s"><path d="M396 120C300 120 200 140 150 176" fill="none" stroke="#8661c5" stroke-width="3" stroke-dasharray="1" pathLength="1"/></g><g class="a fade" style="--d:1.4s"><text x="250" y="116" class="lbl purple">Intune delivers the certificate (SCEP)</text></g><g class="a pop" style="--d:2.0s"><rect x="20" y="354" width="220" height="28" rx="14" fill="#0078d4"/><rect x="24" y="357" width="22" height="22" rx="5" fill="#fff"/><image href="assets/icons/apple.svg" x="26" y="359" width="18" height="18"/><text x="52" y="373" class="pl">Intune-managed iPhone</text></g><g class="a pop" style="--d:2.6s"><rect x="628" y="354" width="236" height="28" rx="14" fill="#0f548c"/><rect x="632" y="357" width="22" height="22" rx="5" fill="#fff"/><image href="assets/icons/vgw.svg" x="634" y="359" width="18" height="18"/><text x="660" y="373" class="pl">Azure VPN gateway (IKEv2)</text></g><g class="a pop" style="--d:3.2s"><rect x="608" y="388" width="340" height="28" rx="14" fill="#2b88d8"/><rect x="612" y="391" width="22" height="22" rx="5" fill="#fff"/><image href="assets/icons/containerapp.svg" x="614" y="393" width="18" height="18"/><text x="640" y="407" class="pl">Portal: Container Apps + Private Link</text></g><g class="a draw" style="--d:3.8s"><path d="M160 300H905" fill="none" stroke="#107c10" stroke-width="5" stroke-dasharray="1" pathLength="1"/></g><g class="a fade" style="--d:4.3s"><text x="480" y="290" class="lbl green">certificate-based IKEv2/IPsec tunnel</text></g></g></svg></div>
+<h3>Six words to remember</h3>
+<div class="words">
+<div class="w"><b>&#128273; Key pair</b><span>A private key that only the device holds, plus a public key anyone may see. The private key makes signatures; the public key can only check them.</span></div>
+<div class="w" style="border-left-color:var(--purple)"><b>&#9997;&#65039; Signature</b><span>Proof made with the private key over fresh data. It shows the device really holds the key, without ever revealing it.</span></div>
+<div class="w"><b>&#129706; Certificate</b><span>A signed ID card that binds a name to a public key, with validity dates and allowed uses.</span></div>
+<div class="w" style="border-left-color:var(--purple)"><b>&#127963;&#65039; Certificate Authority (CA)</b><span>The trusted office that checks who is asking and signs certificates.</span></div>
+<div class="w" style="border-left-color:var(--teal)"><b>&#9939;&#65039; Chain of trust</b><span>Root CA &#8594; issuing CA &#8594; device certificate. Trust the root, and you can verify everything it vouches for.</span></div>
+<div class="w" style="border-left-color:var(--red)"><b>&#128683; Revocation</b><span>Cancelling a certificate before it expires. Gates refuse revoked certificates.</span></div>
+</div>
+<div class="note "><b>Where this goes next</b>The <a href='#overview'>Overview</a> shows the same roles as a PKI architecture and maps them to Microsoft Cloud PKI, Intune and the Azure VPN gateway. The story is generic: in this lab the Azure VPN gateway refuses revoked devices through its own revoked-certificate list (see <a href='#operate'>Operate</a>).</div></section>
+<section class="chapter" id="pki" data-title="Deep dive: chain of trust" hidden>
+<h2 class="ch">PKI deep dive: six ideas behind a certificate</h2><p class="lead">Public key infrastructure is how two parties that never met decide to trust each other. Everything else in this lab builds on these five ideas.</p>
+<div class="diagram" data-dg="pki"></div>
+<div class="grid2">
+<div class="card"><h4>1 · Key pair</h4><p>A <b>private key</b> signs; only its owner has it. The matching <b>public key</b> verifies the signature and can be given to anyone. On an iPhone enrolled in Intune, the private key is generated on the device and never leaves it.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span></p></div>
+<div class="card"><h4>2 · Certificate</h4><p>A signed statement from a certification authority (CA): <i>this public key belongs to this identity</i>, valid between two dates, for specific uses. The use is expressed as an <b>Extended Key Usage (EKU)</b> — for a VPN client that is <code>Client Authentication (1.3.6.1.5.5.7.3.2)</code>.</p></div>
+<div class="card"><h4>3 · Chain of trust</h4><p>A <b>root CA</b> signs itself and is the trust anchor. It signs an <b>issuing CA</b>, which signs the device (leaf) certificates. A relying party that trusts the root — and knows the issuing CA — can verify any leaf.</p></div>
+<div class="card"><h4>4 · Relying party</h4><p>The service that checks certificates: here the <b>Azure VPN gateway</b>. It checks the chain, dates, EKU and that the client really holds the private key (a signature in the IKE exchange).</p></div>
+<div class="card"><h4>5 · Revocation &amp; AIA</h4><p>A <b>CRL</b> lists certificates the CA has revoked; <b>AIA</b> tells a relying party where to download issuer certificates. Cloud PKI hosts both for every CA.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span></p></div>
+<div class="card"><h4>6 · Enrollment protocol</h4><p>Devices need a safe way to ask for certificates. Intune uses <b>SCEP</b>: the device sends a certificate signing request (CSR) plus a one-time challenge; the registration authority validates it before the CA signs.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span></p></div>
+</div>
+<div class="note "><b>Two certificates, two directions</b>In this lab the iPhone proves who it is with a <b>Cloud PKI</b> certificate, and the VPN gateway proves who it is with its own <b>Microsoft-managed</b> server certificate. Both checks must pass before the tunnel comes up.</div></section>
+<section class="chapter" id="cloudpki" data-title="Deep dive: Cloud PKI issuance" hidden>
+<h2 class="ch">Cloud PKI deep dive: what it hosts and how it issues</h2><p class="lead">A managed PKI that runs inside Intune: you create CAs in the cloud and Intune automates issue, renew and revoke for Intune-managed devices — no on-premises servers, connectors or hardware.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span></p>
+<div class="diagram" data-dg="cloudpki"></div>
+<h3>Classic SCEP vs Cloud PKI</h3>
+<table class="t"><thead><tr><th></th><th>Classic (ADCS + NDES)</th><th>Microsoft Cloud PKI</th></tr></thead><tbody><tr><td>CA</td><td>Enterprise CA servers you patch and back up</td><td>Root and issuing CA created in the Intune admin center<span class="src"><a href="#refs" class="jump" title="Configure root and issuing CA for Microsoft Cloud PKI">2</a></span></td></tr><tr><td>Registration authority</td><td>NDES server + Intune Certificate Connector + published URL</td><td>Cloud SCEP service per issuing CA (B2 + B3)<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span></td></tr><tr><td>CA keys</td><td>Wherever you keep them</td><td>Azure Managed HSM for licensed CAs; CAs created during a trial keep software keys<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span></td></tr><tr><td>CRL / AIA</td><td>You publish them</td><td>Hosted per CA; CRL valid 7 days, republished every 3.5 days and on every revocation<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span></td></tr><tr><td>Who can get certificates</td><td>Anything that can reach NDES</td><td>Intune-enrolled devices whose platform supports the SCEP profile<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span></td></tr></tbody></table>
+<h3>Facts to plan with</h3>
+<div class="grid2">
+<div class="card"><h4>Capacity</h4><p>Up to <b>three CAs per tenant</b> — root, issuing and BYOCA issuing CAs all count.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span> Plan the hierarchy and EKUs first: CA properties can't be edited later; a new EKU means a new CA.<span class="src"><a href="#refs" class="jump" title="Configure root and issuing CA for Microsoft Cloud PKI">2</a></span></p></div>
+<div class="card"><h4>Crypto</h4><p>RSA 2048 / 3072 / 4096 with SHA-256 / 384 / 512. 1024-bit keys and SHA-1 are not supported. The CA setting is the upper bound for SCEP profiles.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a>,<a href="#refs" class="jump" title="Configure root and issuing CA for Microsoft Cloud PKI">2</a></span></p></div>
+<div class="card"><h4>Two deployment models</h4><p><b>Cloud PKI root</b> (this lab): root and issuing CA both in Intune. <b>Bring your own CA</b>: an issuing CA in the cloud anchored to your existing private root.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a>,<a href="#refs" class="jump" title="Microsoft Cloud PKI deployment models">4</a></span></p></div>
+<div class="card"><h4>Licensing</h4><p>Cloud PKI needs a subscription on top of Intune Plan 1 or Plan 2 (add-on, Intune Suite, or a Microsoft 365 plan that includes it). Trials allow 3 CAs but those CAs keep software-backed keys.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span></p></div>
+</div>
+<div class="note warn"><b>What Cloud PKI does not do</b>It issues <b>client</b> certificates to Intune-managed devices through SCEP. It does not issue the VPN gateway's server certificate or a web server's TLS certificate — in this lab those come from Microsoft (gateway) and from a public CA (portal custom domain).<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a>,<a href="#refs" class="jump" title="Configure root and issuing CA for Microsoft Cloud PKI">2</a></span></div></section>
+<section class="chapter" id="tunnel" data-title="Deep dive: how the iPhone gets in" hidden>
+<h2 class="ch">How the iPhone gets in</h2><p class="lead">Point-to-site with the <b>IKEv2</b> tunnel type is a standards-based IPsec VPN, and with <b>Azure certificate</b> authentication the gateway validates a client certificate that chains to a CA you uploaded.<span class="src"><a href="#refs" class="jump" title="About Point-to-Site VPN (protocols, authentication, default IKE/IPsec policies)">9</a></span></p>
+<div class="diagram" data-dg="ike"></div>
+<h3>Design decisions for the tunnel</h3>
+<table class="t"><thead><tr><th>Decision</th><th>Choice in this lab</th><th>Why</th></tr></thead><tbody><tr><td>Tunnel type</td><td>IKEv2 only</td><td>Native on iOS. Microsoft Entra ID authentication needs OpenVPN and the Azure VPN Client, which Learn lists for Windows and macOS<span class="src"><a href="#refs" class="jump" title="About Point-to-Site VPN (protocols, authentication, default IKE/IPsec policies)">9</a></span></td></tr><tr><td>Authentication</td><td>Azure certificate, trusting the Cloud PKI root <i>and</i> issuing CA</td><td>Learn: upload intermediate certificates to the gateway, after the root<span class="src"><a href="#refs" class="jump" title="Configure a VPN client for P2S certificate authentication">11</a></span></td></tr><tr><td>Gateway SKU</td><td>VpnGw1AZ (zone-redundant)</td><td>New non-AZ VpnGw1-5 gateways can't be created since 1 Nov 2025<span class="src"><a href="#refs" class="jump" title="VPN Gateway SKU consolidation and migration (AZ SKUs)">14</a></span></td></tr><tr><td>Crypto policy</td><td>Custom P2S policy: IKE AES256 / SHA384 / ECP384; IPsec AES256 / SHA256 / PFS ECP384</td><td>Default P2S policies still accept legacy combinations such as SHA1 and DH group 2<span class="src"><a href="#refs" class="jump" title="About Point-to-Site VPN (protocols, authentication, default IKE/IPsec policies)">9</a>,<a href="#refs" class="jump" title="New-AzVpnClientIpsecParameter (accepted values)">13</a></span></td></tr><tr><td>Intune crypto</td><td>AES-256, SHA2-384, DH group 20; child AES-256, SHA2-256, DH 20 + PFS</td><td>Intune's IKEv2 default DH group is 2, and choosing AES-GCM silently falls back to AES-256 (known issue)<span class="src"><a href="#refs" class="jump" title="Add VPN settings to Apple devices in Microsoft Intune (IKEv2 settings)">8</a></span></td></tr><tr><td>Client auth mode</td><td>Machine authentication + certificate</td><td>Plain IKEv2 certificate authentication (no EAP); <i>User authentication</i> with certificates means EAP-TLS, which needs RADIUS<span class="src"><a href="#refs" class="jump" title="Add VPN settings to Apple devices in Microsoft Intune (IKEv2 settings)">8</a>,<a href="#refs" class="jump" title="Microsoft Q&amp;A: Intune IKEv2 VPN configuration for iOS (machine vs EAP-TLS behaviour)">28</a></span></td></tr><tr><td>Split vs full tunnel</td><td>Split (VNet routes only)</td><td>The gateway doesn't provide internet access; with forced tunneling internet traffic is dropped<span class="src"><a href="#refs" class="jump" title="Advertise custom routes for P2S VPN clients (forced tunneling)">15</a></span></td></tr></tbody></table>
+<h3>The DNS catch on iPhone</h3>
+<div class="diagram" data-dg="dns"></div><div class="note poc"><b>⚠ PoC item — validate on the device</b>With split tunnel, iOS uses VPN-assigned DNS servers only for domains the server sends in <code>INTERNAL_DNS_DOMAIN</code> (RFC 8598) or domains configured in the profile.<span class="src"><a href="#refs" class="jump" title="strongSwan docs: iOS and macOS interoperability (split DNS, SAN rules)">25</a>,<a href="#refs" class="jump" title="RFC 8598: Split DNS Configuration for IKEv2">27</a>,<a href="#refs" class="jump" title="Apple: VPN DNS dictionary (SupplementalMatchDomains)">26</a></span> The Intune IKEv2 template doesn't expose a DNS domain list<span class="src"><a href="#refs" class="jump" title="Add VPN settings to Apple devices in Microsoft Intune (IKEv2 settings)">8</a></span> and Learn doesn't say whether Azure sends this attribute. The lab therefore publishes the portal as <code>portal.contoso.day</code> with a DNS-only A record that points to the private endpoint IP — it resolves anywhere but is reachable only through the tunnel.</div></section>
+<section class="chapter" id="architecture" data-title="Architecture &amp; decisions" hidden>
+<h2 class="ch">Architecture &amp; design decisions</h2><p class="lead">Every resource the Bicep template creates, what it is for, and the Microsoft Learn guidance behind it.</p>
+<h3>Network view</h3>
+<p>Press <b>Next</b> to follow the iPhone from DNS lookup to the portal, with the names and addresses the Bicep template creates.</p>
+<div class="diagram" data-dg="network"></div>
+<h3>Resource by resource</h3>
+<table class="t"><thead><tr><th>Resource (name)</th><th>Key settings</th><th>Why</th></tr></thead><tbody><tr><td><img src='assets/icons/vnet.svg' width=18> Virtual network<br><code>vnet-contoso-hub</code></td><td>10.70.0.0/16 · DNS servers = <code>10.70.1.4</code></td><td>VPN clients receive the VNet DNS servers. Azure-provided DNS (168.63.129.16) isn't reachable from a VPN client, so the VNet points at the resolver inbound endpoint.</td></tr><tr><td><img src='assets/icons/subnet.svg' width=18> Subnets</td><td><code>GatewaySubnet</code> /27 · <code>snet-dns-inbound</code> /28 delegated to <code>Microsoft.Network/dnsResolvers</code> · <code>snet-private-endpoints</code> /24 + NSG</td><td>Inbound endpoints need a dedicated delegated subnet<span class="src"><a href="#refs" class="jump" title="What is Azure DNS Private Resolver?">21</a></span>; PE network policies are enabled so the NSG applies.</td></tr><tr><td><img src='assets/icons/vgw.svg' width=18> VPN gateway<br><code>vgw-contoso-p2s</code></td><td>Route-based · VpnGw1AZ · P2S pool 172.16.201.0/24 · IKEv2 · Azure certificate · custom IPsec policy · diagnostics to Log Analytics</td><td>P2S requires a route-based gateway<span class="src"><a href="#refs" class="jump" title="About Point-to-Site VPN (protocols, authentication, default IKE/IPsec policies)">9</a></span>; only AZ SKUs can be created<span class="src"><a href="#refs" class="jump" title="VPN Gateway SKU consolidation and migration (AZ SKUs)">14</a></span>.</td></tr><tr><td><img src='assets/icons/pip.svg' width=18> Public IP<br><code>pip-vgw-contoso-p2s</code></td><td>Standard · static · zones 1, 2, 3</td><td>Zone-redundant front door for the AZ gateway. This IP is what <code>vpn.contoso.day</code> resolves to.</td></tr><tr><td><img src='assets/icons/dnsresolver.svg' width=18> DNS Private Resolver<br><code>dnspr-contoso-hub</code></td><td>Inbound endpoint <code>in-p2s-clients</code>, static IP 10.70.1.4</td><td>Inbound endpoints accept queries from outside the VNet and resolve private zones linked to the VNet<span class="src"><a href="#refs" class="jump" title="Azure DNS Private Resolver endpoints and rulesets">20</a></span>.</td></tr><tr><td><img src='assets/icons/dnszone.svg' width=18> Private DNS zone</td><td><code>privatelink.indonesiacentral.azurecontainerapps.io</code> linked to the VNet</td><td>Zone name required for Container Apps private endpoints (<code>privatelink.{regionName}.azurecontainerapps.io</code>)<span class="src"><a href="#refs" class="jump" title="Private endpoints and DNS for virtual networks in Azure Container Apps">17</a></span>.</td></tr><tr><td><img src='assets/icons/cae.svg' width=18> Container Apps environment<br><code>cae-contoso-portal</code></td><td>Workload profiles (Consumption) · <code>publicNetworkAccess: Disabled</code> · logs to Log Analytics</td><td>Private endpoints need public network access disabled and a workload profiles environment<span class="src"><a href="#refs" class="jump" title="Use a private endpoint with an Azure Container Apps environment">16</a>,<a href="#refs" class="jump" title="Private endpoints and DNS for virtual networks in Azure Container Apps">17</a></span>.</td></tr><tr><td><img src='assets/icons/pe.svg' width=18> Private endpoint<br><code>pe-cae-contoso-portal</code></td><td>Group <code>managedEnvironments</code> · DNS zone group</td><td>The only inbound path to the portal.</td></tr><tr><td><img src='assets/icons/containerapp.svg' width=18> Container App<br><code>ca-contoso-portal</code></td><td>Python stdlib web app on <code>mcr.microsoft.com/azurelinux/base/python:3.12</code> · ingress 8080 · HTTPS only</td><td>No registry needed; the page shows which client IP and headers reached it.</td></tr><tr><td><img src='assets/icons/law.svg' width=18> Log Analytics<br><code>log-contoso-cpki-vpn</code></td><td>Gateway: GatewayDiagnosticLog, TunnelDiagnosticLog, RouteDiagnosticLog, IKEDiagnosticLog, P2SDiagnosticLog</td><td>Troubleshoot IKE negotiation and client connects.</td></tr></tbody></table>
+<h3>Network plan</h3>
+<table class="t"><thead><tr><th>Range</th><th>Used for</th></tr></thead><tbody><tr><td>10.70.0.0/16</td><td>Hub VNet</td></tr><tr><td>10.70.0.0/27</td><td>GatewaySubnet</td></tr><tr><td>10.70.1.0/28</td><td>Resolver inbound endpoint (10.70.1.4)</td></tr><tr><td>10.70.2.0/24</td><td>Private endpoints</td></tr><tr><td>172.16.201.0/24</td><td>VPN client pool — must not overlap home Wi-Fi or carrier ranges</td></tr></tbody></table>
+<h3>Well-Architected checkpoints</h3>
+<div class="grid2">
+<div class="card"><h4>Security</h4><p>Device-bound certificates from Cloud PKI, no shared secrets, portal without a public endpoint, NSG on the private endpoint subnet, hardened IKE/IPsec policy.</p></div>
+<div class="card"><h4>Reliability</h4><p>Zone-redundant gateway SKU and public IP; DNS Private Resolver is a managed, highly available service<span class="src"><a href="#refs" class="jump" title="What is Azure DNS Private Resolver?">21</a></span>.</p></div>
+<div class="card"><h4>Cost</h4><p>The gateway and resolver bill per hour while deployed. Container Apps private endpoints add a Private Link charge and a <i>Dedicated Plan Management</i> charge<span class="src"><a href="#refs" class="jump" title="Private endpoints and DNS for virtual networks in Azure Container Apps">17</a></span>. Delete the resource group after the demo.</p></div>
+<div class="card"><h4>Operations</h4><p>Everything is Bicep + scripts in Git; gateway diagnostics in Log Analytics; certificates renew automatically through the SCEP profile.</p></div>
+</div></section>
+<section class="chapter" id="lab0" data-title="Lab 0 · Prerequisites" hidden>
+<h2 class="ch">Lab 0 · Prerequisites &amp; region check</h2><p class="lead">Confirm accounts, licences and that every service exists in Indonesia Central before you start the long gateway build.</p>
+<table class="t"><thead><tr><th>You need</th><th>Check</th></tr></thead><tbody><tr><td>Azure subscription</td><td>Owner or Contributor on a new resource group</td></tr><tr><td>Intune role</td><td>Intune Administrator, or a custom role with Cloud PKI permissions<span class="src"><a href="#refs" class="jump" title="Configure root and issuing CA for Microsoft Cloud PKI">2</a></span></td></tr><tr><td>Cloud PKI capability</td><td>Intune admin center › Tenant administration › Intune add-ons shows Cloud PKI active (add-on, Intune Suite or included plan)</td></tr><tr><td>iPhone</td><td>Enrolled in Intune through Company Portal; Apple MDM push certificate configured in the tenant</td></tr><tr><td>DNS</td><td>Edit rights on the <code>contoso.day</code> zone in Cloudflare</td></tr></tbody></table>
+<h3>Region availability</h3>
+<p>The Contoso service matrix at <a href="https://aka.ms/azservice" target="_blank" rel="noopener">aka.ms/azservice</a> reads <code>az provider list</code> for the subscription. Filter on <b>Indonesia</b>.<span class="src"><a href="#refs" class="jump" title="Azure Service Availability dashboard (aka.ms/azservice)">29</a></span></p>
+<figure class="shot"><img loading="lazy" src="assets/shots/00-region-check-compute.webp" alt="aka.ms/azservice filtered to Indonesia Central: Azure Container Apps available."><figcaption><span class="real">REAL</span><b>aka.ms/azservice</b> filtered to Indonesia Central: Azure Container Apps available.</figcaption></figure><figure class="shot"><img loading="lazy" src="assets/shots/00-region-check-network.webp" alt="Same row, networking columns: VPN/ExpressRoute gateway and Log Analytics available."><figcaption><span class="real">REAL</span>Same row, networking columns: VPN/ExpressRoute gateway and Log Analytics available.</figcaption></figure>
+<p>DNS Private Resolver isn't a column on the dashboard, so confirm it (and the rest) straight from the resource providers in Cloud Shell:</p>
+<pre><code>az provider show -n Microsoft.App --query "resourceTypes[?resourceType=='managedEnvironments'].locations[]" -o tsv | grep -i indonesia
+az provider show -n Microsoft.Network --query "resourceTypes[?resourceType=='dnsResolvers'].locations[]" -o tsv | grep -i indonesia
+az provider show -n Microsoft.Network --query "resourceTypes[?resourceType=='virtualNetworkGateways'].locations[]" -o tsv | grep -i indonesia</code></pre><figure class="shot"><img loading="lazy" src="assets/shots/00-region-check-cloudshell.webp" alt="Cloud Shell as bibrani@contoso.day: Indonesia Central is listed for Container Apps environments, DNS resolvers and virtual network gateways."><figcaption><span class="real">REAL</span>Cloud Shell as <b>bibrani@contoso.day</b>: Indonesia Central is listed for Container Apps environments, DNS resolvers and virtual network gateways.</figcaption></figure>
+<h3>Cloud PKI licence</h3>
+<p>Check <b>Tenant administration › Intune add-ons</b> before Lab 2. Cloud PKI must be <b>Active</b> (add-on, Intune Suite or an included plan); CAs created during a trial keep software-backed keys.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span></p>
+<figure class="shot"><img loading="lazy" src="assets/shots/02-intune-addons-cloudpki.webp" alt="Recorded tenant (contoso.day): Cloud PKI shows Available for trial or purchase, so it is not active yet. Start a trial or assign a licence before Lab 2."><figcaption><span class="real">REAL</span>Recorded tenant (<code>contoso.day</code>): Cloud PKI shows <b>Available for trial or purchase</b>, so it is not active yet. Start a trial or assign a licence before Lab 2.</figcaption></figure></section>
+<section class="chapter" id="lab1" data-title="Lab 1 · Deploy with Bicep" hidden>
+<h2 class="ch">Lab 1 · Deploy the Azure side with Bicep</h2><p class="lead">One template builds the network, DNS, VPN gateway, private Container Apps portal and monitoring in <code>indonesiacentral</code>.</p>
+<ol class="steps"><li><b class='t'>Open Cloud Shell (Bash)</b>Sign in to <a href='https://portal.azure.com' target='_blank' rel='noopener'>portal.azure.com</a> as an admin of the subscription and open Cloud Shell.</li><li><b class='t'>Get the lab code</b><pre><code>git clone https://github.com/ibranibeny/contoso-cloudpki-vpn-lab.git
+cd contoso-cloudpki-vpn-lab
+az account show --query "{subscription:name, user:user.name}" -o table</code></pre></li><li><b class='t'>Start the deployment</b>The first run builds the gateway without point-to-site. Lab 3 switches point-to-site on together with the Cloud PKI CAs, because certificate authentication needs at least one trusted CA.<pre><code>./scripts/01-deploy-infra.sh
+<span class="c"># resource group rg-contoso-cpki-vpn in indonesiacentral, deployment 'cpki-vpn-infra' runs with --no-wait</span></code></pre></li><li><b class='t'>Watch it</b>Resource group › <b>Deployments</b>. Most resources finish in minutes; the VPN gateway takes 30–45 minutes. Continue with Lab 2 (Cloud PKI) while you wait.</li><li><b class='t'>Read the outputs</b><pre><code>az deployment group wait -g rg-contoso-cpki-vpn -n cpki-vpn-infra --created
+./scripts/show-outputs.sh cpki-vpn-infra</code></pre></li></ol><figure class="shot"><img loading="lazy" src="assets/shots/01-cloudshell-deploy.webp" alt="Cloud Shell: code cloned and the deployment started in indonesiacentral."><figcaption><span class="real">REAL</span>Cloud Shell: code cloned and the deployment started in <code>indonesiacentral</code>.</figcaption></figure><figure class="shot"><div style="padding:40px;text-align:center;color:#8a8886;background:repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px)">Screenshot pending: 01-deployments</div><figcaption><span class="real">REAL</span>Resource group › Deployments: <code>cpki-vpn-infra</code> and its nested operations.</figcaption></figure><figure class="shot"><div style="padding:40px;text-align:center;color:#8a8886;background:repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px)">Screenshot pending: 01-rg-resources</div><figcaption><span class="real">REAL</span>The resources created by <code>main.bicep</code>.</figcaption></figure>
+<h3>Check what was built</h3>
+<figure class="shot"><div style="padding:40px;text-align:center;color:#8a8886;background:repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px)">Screenshot pending: 01-vnet-dns</div><figcaption><span class="real">REAL</span>VNet › DNS servers: <b>Custom</b> = <code>10.70.1.4</code> (resolver inbound endpoint). VPN clients receive this server.</figcaption></figure><figure class="shot"><div style="padding:40px;text-align:center;color:#8a8886;background:repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px)">Screenshot pending: 01-vgw-overview</div><figcaption><span class="real">REAL</span>VPN gateway overview: route-based, SKU <b>VpnGw1AZ</b>, zone-redundant public IP. Point-to-site follows in Lab 3.</figcaption></figure><figure class="shot"><div style="padding:40px;text-align:center;color:#8a8886;background:repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px)">Screenshot pending: 01-resolver-inbound</div><figcaption><span class="real">REAL</span>DNS Private Resolver › Inbound endpoints: <code>in-p2s-clients</code> on 10.70.1.4.</figcaption></figure><figure class="shot"><div style="padding:40px;text-align:center;color:#8a8886;background:repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px)">Screenshot pending: 01-cae-networking</div><figcaption><span class="real">REAL</span>Container Apps environment › Networking: public network access <b>Disabled</b>, private endpoint connected.</figcaption></figure><figure class="shot"><div style="padding:40px;text-align:center;color:#8a8886;background:repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px)">Screenshot pending: 01-pe-dns</div><figcaption><span class="real">REAL</span>Private endpoint › DNS configuration: the environment's FQDNs map to the private IP through the <code>privatelink</code> zone.</figcaption></figure><figure class="shot"><div style="padding:40px;text-align:center;color:#8a8886;background:repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px)">Screenshot pending: 01-app-overview</div><figcaption><span class="real">REAL</span>Container App overview: the Application URL is the environment's private-endpoint-backed name.</figcaption></figure>
+<h3>Prove the portal is closed to the internet</h3>
+<p>Open the Application URL from any browser that is <b>not</b> on the VPN:</p>
+<figure class="shot"><div style="padding:40px;text-align:center;color:#8a8886;background:repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px)">Screenshot pending: 01-public-blocked</div><figcaption><span class="real">REAL</span>From the internet the same URL returns 403: <i>public network access on this managed environment is disabled</i>.<span class="src"><a href="#refs" class="jump" title="Use a private endpoint with an Azure Container Apps environment">16</a></span></figcaption></figure><div class="note ok"><b>Checkpoint</b>Gateway <code>Succeeded</code>, environment public access <code>Disabled</code>, private endpoint <code>Approved</code>, VNet DNS = 10.70.1.4.</div></section>
+<section class="chapter" id="lab2" data-title="Lab 2 · Cloud PKI CAs" hidden>
+<h2 class="ch">Lab 2 · Create the Cloud PKI CAs</h2>
+<div class="note warn"><b>Recorded run</b>The <code>contoso.day</code> tenant had no Intune or Cloud PKI licence when this guide was recorded, so the Intune screens in Labs 2 and 4 are <span class='illus'>ILLUSTRATION</span> panels built from the documented settings. The Azure side (Labs 0, 1, 3 and 7) was deployed and tested for real.</div><p class="lead">A two-tier hierarchy in the Intune admin center: a root CA as trust anchor, and an issuing CA that signs the iPhone certificates.<span class="src"><a href="#refs" class="jump" title="Configure root and issuing CA for Microsoft Cloud PKI">2</a></span></p>
+<div class="note warn"><b>Plan before you click Create</b>CA properties can't be edited later, a new EKU requires a new CA, and a tenant holds at most three CAs. CAs created during a trial keep software-backed keys forever.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a>,<a href="#refs" class="jump" title="Configure root and issuing CA for Microsoft Cloud PKI">2</a></span></div>
+<h3>Root CA</h3>
+<table class="t"><thead><tr><th>Setting</th><th>Value used</th></tr></thead><tbody><tr><td>Intune admin center</td><td>Tenant administration › Cloud PKI › Create</td></tr><tr><td>Name</td><td><code>Contoso VPN Root CA</code></td></tr><tr><td>CA type</td><td>Root CA</td></tr><tr><td>Validity period</td><td>10 years</td></tr><tr><td>Extended Key Usages</td><td>Client Authentication (1.3.6.1.5.5.7.3.2) — not <i>Any Purpose</i><span class="src"><a href="#refs" class="jump" title="Configure root and issuing CA for Microsoft Cloud PKI">2</a></span></td></tr><tr><td>Subject</td><td>CN=Contoso VPN Root CA, O=Contoso, C=ID</td></tr><tr><td>Key size and algorithm</td><td>RSA-3072 and SHA-384</td></tr></tbody></table><figure class="shot mockfig"><div class="pm"><div class="pm-top"><span class="pm-waffle">&#8943;</span><b>Microsoft Intune admin center</b><span class="pm-sp"></span><span class="pm-user">bibrani@contoso.day</span></div><div class="pm-crumbs"><span>Home</span><span>Tenant administration</span></div><div class="pm-title">Tenant administration | Cloud PKI</div><div class="pm-body"><div class="pm-toolbar"><span><b class="pm-btn pri">+ Create</b></span><span>&#8635; Refresh</span><span>Columns</span></div><table class="pm-tbl"><thead><tr><th>Name</th><th>CA type</th><th>Status</th><th>Root common name</th><th>Expiration</th></tr></thead><tbody></tbody></table><div class="pm-empty">No certification authorities<br><small>Select <b>Create</b> to add your first root CA.</small></div></div></div><figcaption><span class="illus">ILLUSTRATION</span>Tenant administration › Cloud PKI › Create.</figcaption></figure><figure class="shot mockfig"><div class="pm"><div class="pm-top"><span class="pm-waffle">&#8943;</span><b>Microsoft Intune admin center</b><span class="pm-sp"></span><span class="pm-user">bibrani@contoso.day</span></div><div class="pm-crumbs"><span>Home</span><span>Tenant administration | Cloud PKI</span></div><div class="pm-title">Create certification authority</div><div class="pm-body"><div class="pm-steps"><span class="done"><i>1</i>Basics</span><span class="on"><i>2</i>Configuration settings</span><span class=""><i>3</i>Scope tags</span><span class=""><i>4</i>Review + create</span></div><div class="pm-form"><div class="pm-row"><label>CA type *</label><div class="pm-val"><span class="pm-in pm-sel">Root CA</span></div></div><div class="pm-row"><label>Validity period *</label><div class="pm-val"><span class="pm-in pm-sel">10 years</span></div></div><div class="pm-row"><label>Extended Key Usages</label><div class="pm-val"><span class="pm-ro">Client Authentication &middot; 1.3.6.1.5.5.7.3.2</span></div></div><div class="pm-row"><label>Common name (CN) *</label><div class="pm-val"><span class="pm-in">Contoso VPN Root CA</span></div></div><div class="pm-row"><label>Organization (O)</label><div class="pm-val"><span class="pm-in">Contoso</span></div></div><div class="pm-row"><label>Country (C)</label><div class="pm-val"><span class="pm-in">ID</span></div></div><div class="pm-row"><label>Key size and algorithm *</label><div class="pm-val"><span class="pm-in pm-sel">RSA-3072 and SHA-384</span></div></div></div></div></div><figcaption><span class="illus">ILLUSTRATION</span>Root CA configuration settings.</figcaption></figure>
+<h3>Issuing CA</h3>
+<table class="t"><thead><tr><th>Setting</th><th>Value used</th></tr></thead><tbody><tr><td>Name</td><td><code>Contoso VPN Issuing CA</code></td></tr><tr><td>CA type / root source</td><td>Issuing CA · Intune · anchored to Contoso VPN Root CA</td></tr><tr><td>Validity period</td><td>6 years (can't exceed the root)</td></tr><tr><td>Extended Key Usages</td><td>Client Authentication (only EKUs defined on the root are offered)</td></tr><tr><td>Subject</td><td>CN=Contoso VPN Issuing CA, O=Contoso, C=ID</td></tr></tbody></table><figure class="shot mockfig"><div class="pm"><div class="pm-top"><span class="pm-waffle">&#8943;</span><b>Microsoft Intune admin center</b><span class="pm-sp"></span><span class="pm-user">bibrani@contoso.day</span></div><div class="pm-crumbs"><span>Home</span><span>Tenant administration | Cloud PKI</span></div><div class="pm-title">Create certification authority</div><div class="pm-body"><div class="pm-steps"><span class="done"><i>1</i>Basics</span><span class="on"><i>2</i>Configuration settings</span><span class=""><i>3</i>Scope tags</span><span class=""><i>4</i>Review + create</span></div><div class="pm-form"><div class="pm-row"><label>CA type *</label><div class="pm-val"><span class="pm-in pm-sel">Issuing CA</span></div></div><div class="pm-row"><label>Root CA source *</label><div class="pm-val"><span class="pm-in pm-sel">Intune</span></div></div><div class="pm-row"><label>Root CA *</label><div class="pm-val"><span class="pm-in pm-sel">Contoso VPN Root CA</span></div></div><div class="pm-row"><label>Validity period *</label><div class="pm-val"><span class="pm-in pm-sel">6 years</span></div></div><div class="pm-row"><label>Extended Key Usages</label><div class="pm-val"><span class="pm-ro">Client Authentication &middot; 1.3.6.1.5.5.7.3.2</span></div></div><div class="pm-row"><label>Common name (CN) *</label><div class="pm-val"><span class="pm-in">Contoso VPN Issuing CA</span></div></div><div class="pm-row"><label>Organization (O)</label><div class="pm-val"><span class="pm-in">Contoso</span></div></div><div class="pm-row"><label>Key size and algorithm</label><div class="pm-val"><span class="pm-ro">RSA-3072 and SHA-384 (from the root)</span></div></div></div></div></div><figcaption><span class="illus">ILLUSTRATION</span>Issuing CA configuration settings.</figcaption></figure><figure class="shot mockfig"><div class="pm"><div class="pm-top"><span class="pm-waffle">&#8943;</span><b>Microsoft Intune admin center</b><span class="pm-sp"></span><span class="pm-user">bibrani@contoso.day</span></div><div class="pm-crumbs"><span>Home</span><span>Tenant administration</span></div><div class="pm-title">Tenant administration | Cloud PKI</div><div class="pm-body"><div class="pm-toolbar"><span><b class="pm-btn">+ Create</b></span><span>&#8635; Refresh</span><span>Columns</span></div><table class="pm-tbl"><thead><tr><th>Name</th><th>CA type</th><th>Status</th><th>Root common name</th><th>Expiration</th></tr></thead><tbody><tr><td><a>Contoso VPN Root CA</a></td><td>Root</td><td><span class="pm-ok">&#9679; Active</span></td><td>Contoso VPN Root CA</td><td>creation + 10 years</td></tr><tr><td><a>Contoso VPN Issuing CA</a></td><td>Issuing</td><td><span class="pm-ok">&#9679; Active</span></td><td>Contoso VPN Root CA</td><td>creation + 6 years</td></tr></tbody></table></div></div><figcaption><span class="illus">ILLUSTRATION</span>Both CAs active in the Cloud PKI list.</figcaption></figure><figure class="shot mockfig"><div class="pm"><div class="pm-top"><span class="pm-waffle">&#8943;</span><b>Microsoft Intune admin center</b><span class="pm-sp"></span><span class="pm-user">bibrani@contoso.day</span></div><div class="pm-crumbs"><span>Home</span><span>Tenant administration | Cloud PKI</span></div><div class="pm-title">Contoso VPN Issuing CA</div><div class="pm-body"><div class="pm-steps"><span class="done"><i>1</i>Monitor</span><span class="on"><i>2</i>Properties</span><span class=""><i>3</i>Versions</span></div><div class="pm-form"><div class="pm-row"><label>Status</label><div class="pm-val"><span class="pm-ok">&#9679; Active</span></div></div><div class="pm-row"><label>CA type</label><div class="pm-val">Issuing</div></div><div class="pm-row"><label>Extended Key Usages</label><div class="pm-val">Client Authentication (1.3.6.1.5.5.7.3.2)</div></div><div class="pm-row"><label>Validity period</label><div class="pm-val">6 years</div></div><div class="pm-row"><label>CRL distribution point</label><div class="pm-val"><span class="pm-ro">http://&hellip;/&hellip;.crl</span></div></div><div class="pm-row"><label>Authority Information Access (AIA)</label><div class="pm-val"><span class="pm-ro">http://&hellip;/&hellip;.cer</span></div></div><div class="pm-row"><label>SCEP URI</label><div class="pm-val"><span class="pm-ro">https://{{CloudPKIFQDN}}/&hellip;/Scep/&hellip;</span></div></div><div class="pm-row"><label>Certificate (public key)</label><div class="pm-val"><b class="pm-btn">&#8595; Download</b></div></div></div></div></div><figcaption><span class="illus">ILLUSTRATION</span>Issuing CA › Properties: CRL distribution point, AIA and <b>SCEP URI</b> (tenant-specific parts blurred). Keep <code>{{CloudPKIFQDN}}</code> as-is when you paste the SCEP URI.<span class="src"><a href="#refs" class="jump" title="Configure root and issuing CA for Microsoft Cloud PKI">2</a></span></figcaption></figure><div class="note "><b>Download the public keys</b>On each CA select <b>Properties › Download</b>. You need both files twice: for the Intune trusted certificate profiles (Lab 4) and for the VPN gateway (Lab 3).<span class="src"><a href="#refs" class="jump" title="Configure root and issuing CA for Microsoft Cloud PKI">2</a></span></div></section>
+<section class="chapter" id="lab3" data-title="Lab 3 · Trust the CAs" hidden>
+<h2 class="ch">Lab 3 · Trust Cloud PKI on the VPN gateway</h2><p class="lead">Upload the root first, then the issuing CA — Learn requires intermediates to be uploaded after the root<span class="src"><a href="#refs" class="jump" title="Configure a VPN client for P2S certificate authentication">11</a></span>. iOS sends only its leaf certificate, so the gateway needs the issuing CA as well.</p>
+<ol class="steps"><li><b class='t'>Copy the two CA files into Cloud Shell</b>Upload the downloaded <code>.cer</code> files with <b>Manage files › Upload</b>, or pass the CA certificate URLs.</li><li><b class='t'>Run the script</b><pre><code>./scripts/02-add-cloudpki-cas.sh "Contoso VPN Root CA.cer" "Contoso VPN Issuing CA.cer"
+<span class="c"># converts each file to Base64 DER, writes .state/p2s-cas.json and redeploys main.bicep</span></code></pre></li><li><b class='t'>Get the values for the iPhone profile</b><pre><code>./scripts/03-vpn-profile-values.sh</code></pre><p>The script downloads the VPN client package and prints <code>VpnServer</code> from <code>Generic/VpnSettings.xml</code> — this is the <b>Remote identifier</b>.</p></li></ol><figure class="shot"><div style="padding:40px;text-align:center;color:#8a8886;background:repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px)">Screenshot pending: 03-p2s-rootcerts</div><figcaption><span class="real">REAL</span>Point-to-site configuration after the update: pool <code>172.16.201.0/24</code>, tunnel type <b>IKEv2</b>, <b>Azure certificate</b> authentication. Recorded run: the trusted list holds the temporary test root from Lab 7, because Cloud PKI wasn't licensed in the tenant. With Cloud PKI you see <code>CloudPKI-Root-CA</code> and then <code>CloudPKI-Issuing-CA</code>.</figcaption></figure><figure class="shot"><div style="padding:40px;text-align:center;color:#8a8886;background:repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px)">Screenshot pending: 03-vpn-values</div><figcaption><span class="real">REAL</span>VPN profile values: gateway name (<code>azuregateway-…vpn.azure.com</code>, partly masked) and the routes pushed to clients.</figcaption></figure><div class="note warn"><b>Keep the CA list in code</b>Bicep owns the gateway configuration. If you add certificates only in the portal, the next deployment that doesn't list them removes them. The scripts keep the list in <code>.state/p2s-cas.json</code>.</div></section>
+<section class="chapter" id="lab4" data-title="Lab 4 · Intune profiles" hidden>
+<h2 class="ch">Lab 4 · Intune profiles for the iPhone</h2><p class="lead">Four iOS/iPadOS profiles, all assigned to the same user group (here <code>Contoso VPN Users</code>).<span class="src"><a href="#refs" class="jump" title="Create and assign SCEP certificate profiles in Intune">6</a></span></p>
+<table class="t"><thead><tr><th>#</th><th>Profile (Devices › Configuration › Create › iOS/iPadOS › Templates)</th><th>Purpose</th></tr></thead><tbody><tr><td>1</td><td>Trusted certificate · <code>Contoso VPN Root CA</code></td><td>Installs the Cloud PKI root</td></tr><tr><td>2</td><td>Trusted certificate · <code>Contoso VPN Issuing CA</code></td><td>Installs the issuing CA<span class="src"><a href="#refs" class="jump" title="Configure root and issuing CA for Microsoft Cloud PKI">2</a></span></td></tr><tr><td>3</td><td>SCEP certificate · <code>Contoso VPN user certificate</code></td><td>Device creates a key pair; Cloud PKI signs it</td></tr><tr><td>4</td><td>VPN · <code>Contoso VPN</code> (IKEv2)</td><td>Native IKEv2 profile that uses the SCEP certificate</td></tr></tbody></table>
+<h3>3 · SCEP certificate profile</h3>
+<table class="t"><thead><tr><th>Setting</th><th>Value</th><th>Note</th></tr></thead><tbody><tr><td>Certificate type</td><td>User</td><td>User and device attributes allowed<span class="src"><a href="#refs" class="jump" title="Create and assign SCEP certificate profiles in Intune">6</a></span></td></tr><tr><td>Subject name format</td><td><code>CN={{UserPrincipalName}}</code></td><td>Variables must exist on the Entra ID object or the request fails<span class="src"><a href="#refs" class="jump" title="Configure root and issuing CA for Microsoft Cloud PKI">2</a></span></td></tr><tr><td>Subject alternative name</td><td>UPN = <code>{{UserPrincipalName}}</code></td><td></td></tr><tr><td>Certificate validity period</td><td>1 year</td><td>Intune supports up to 24 months<span class="src"><a href="#refs" class="jump" title="Create and assign SCEP certificate profiles in Intune">6</a></span></td></tr><tr><td>Key usage</td><td>Digital signature, Key encipherment</td><td></td></tr><tr><td>Key size</td><td>2048</td><td></td></tr><tr><td>Root certificate</td><td>Trusted profile of the <b>root</b> CA</td><td>Pick the top-level root<span class="src"><a href="#refs" class="jump" title="Create and assign SCEP certificate profiles in Intune">6</a></span></td></tr><tr><td>Extended key usage</td><td>Client Authentication 1.3.6.1.5.5.7.3.2</td><td>Must exist on the issuing CA<span class="src"><a href="#refs" class="jump" title="Configure root and issuing CA for Microsoft Cloud PKI">2</a></span></td></tr><tr><td>Renewal threshold</td><td>20 %</td><td>iOS renews only inside the threshold and while unlocked<span class="src"><a href="#refs" class="jump" title="Create and assign SCEP certificate profiles in Intune">6</a></span></td></tr><tr><td>SCEP server URL</td><td>SCEP URI of the issuing CA, <code>{{CloudPKIFQDN}}</code> left as-is</td><td></td></tr></tbody></table><figure class="shot mockfig"><div class="pm"><div class="pm-top"><span class="pm-waffle">&#8943;</span><b>Microsoft Intune admin center</b><span class="pm-sp"></span><span class="pm-user">bibrani@contoso.day</span></div><div class="pm-crumbs"><span>Home</span><span>Devices | Configuration</span></div><div class="pm-title">SCEP certificate &middot; iOS/iPadOS</div><div class="pm-body"><div class="pm-steps"><span class="done"><i>1</i>Basics</span><span class="on"><i>2</i>Configuration settings</span><span class=""><i>3</i>Assignments</span><span class=""><i>4</i>Review + create</span></div><div class="pm-form"><div class="pm-row"><label>Certificate type</label><div class="pm-val"><span class="pm-in pm-sel">User</span></div></div><div class="pm-row"><label>Subject name format</label><div class="pm-val"><span class="pm-in">CN={{UserPrincipalName}}</span></div></div><div class="pm-row"><label>Subject alternative name</label><div class="pm-val"><span class="pm-in">User principal name (UPN) &middot; {{UserPrincipalName}}</span></div></div><div class="pm-row"><label>Certificate validity period</label><div class="pm-val"><span class="pm-in pm-sel">1 &nbsp;Years</span></div></div><div class="pm-row"><label>Key usage</label><div class="pm-val"><span class="pm-in pm-sel">Digital signature, Key encipherment</span></div></div><div class="pm-row"><label>Key size (bits)</label><div class="pm-val"><span class="pm-in pm-sel">2048</span></div></div><div class="pm-row"><label>Root Certificate</label><div class="pm-val"><span class="pm-in pm-sel">Contoso VPN Root CA &ndash; Trusted (iOS)</span></div></div><div class="pm-row"><label>Extended key usage</label><div class="pm-val"><span class="pm-ro">Client Authentication &middot; 1.3.6.1.5.5.7.3.2</span></div></div><div class="pm-row"><label>Renewal threshold (%)</label><div class="pm-val"><span class="pm-in">20</span></div></div><div class="pm-row"><label>SCEP Server URLs</label><div class="pm-val"><span class="pm-in">https://{{CloudPKIFQDN}}/&hellip;/Scep/&hellip;</span></div></div></div></div></div><figcaption><span class="illus">ILLUSTRATION</span>SCEP certificate profile settings.</figcaption></figure>
+<h3>4 · VPN profile (IKEv2)</h3>
+<table class="t"><thead><tr><th>Setting</th><th>Value</th><th>Why</th></tr></thead><tbody><tr><td>Connection type</td><td>IKEv2</td><td></td></tr><tr><td>Connection name</td><td>Contoso VPN</td><td>Shown in iOS Settings</td></tr><tr><td>VPN server address</td><td><code>vpn.contoso.day</code></td><td>Cloudflare CNAME to the gateway (Lab 5)</td></tr><tr><td>Remote identifier</td><td><code>azuregateway-xxxxxxxx-…vpn.azure.com</code></td><td>Must match the gateway certificate, <b>not</b> vpn.contoso.day</td></tr><tr><td>Local identifier</td><td>Leave empty (default)</td><td>Learn's macOS/Linux examples use the client certificate name; see Lab 7 if the gateway rejects<span class="src"><a href="#refs" class="jump" title="Add VPN settings to Apple devices in Microsoft Intune (IKEv2 settings)">8</a>,<a href="#refs" class="jump" title="Configure a VPN client for P2S certificate authentication">11</a></span></td></tr><tr><td>Client authentication type</td><td>Machine authentication</td><td>Plain IKEv2 certificate auth; <i>User</i> + certificates = EAP-TLS<span class="src"><a href="#refs" class="jump" title="Add VPN settings to Apple devices in Microsoft Intune (IKEv2 settings)">8</a>,<a href="#refs" class="jump" title="Microsoft Q&amp;A: Intune IKEv2 VPN configuration for iOS (machine vs EAP-TLS behaviour)">28</a></span></td></tr><tr><td>Authentication method / certificate</td><td>Certificates · the SCEP profile from step 3</td><td>Profile must be assigned to the same users<span class="src"><a href="#refs" class="jump" title="Add VPN settings to Apple devices in Microsoft Intune (IKEv2 settings)">8</a></span></td></tr><tr><td>Certificate type</td><td>RSA</td><td></td></tr><tr><td>Dead peer detection</td><td>Medium</td><td></td></tr><tr><td>Perfect forward secrecy</td><td>Enable</td><td>Gateway policy uses PFS ECP384</td></tr><tr><td>Certificate revocation check</td><td>Enable</td><td>Best-effort check of the server certificate<span class="src"><a href="#refs" class="jump" title="Add VPN settings to Apple devices in Microsoft Intune (IKEv2 settings)">8</a></span></td></tr><tr><td>MOBIKE / Redirect</td><td>Enable / Enable</td><td>Survives Wi-Fi ↔ cellular</td></tr><tr><td>Security association (IKE)</td><td>AES-256 · SHA2-384 · DH group 20 · 1440 min</td><td>Matches the gateway policy; don't pick GCM (known issue)<span class="src"><a href="#refs" class="jump" title="Add VPN settings to Apple devices in Microsoft Intune (IKEv2 settings)">8</a>,<a href="#refs" class="jump" title="New-AzVpnClientIpsecParameter (accepted values)">13</a></span></td></tr><tr><td>Child security association</td><td>AES-256 · SHA2-256 · DH group 20 · 480 min</td><td>Gateway SA lifetime 8 h</td></tr><tr><td>Split tunneling</td><td>Enable</td><td>Only the VNet routes from the gateway use the tunnel. <i>Disable</i> (or <i>Include all networks</i>) sends all traffic to the VPN, and the gateway drops internet-bound traffic<span class="src"><a href="#refs" class="jump" title="Add VPN settings to Apple devices in Microsoft Intune (IKEv2 settings)">8</a>,<a href="#refs" class="jump" title="Advertise custom routes for P2S VPN clients (forced tunneling)">15</a></span></td></tr></tbody></table><figure class="shot mockfig"><div class="pm"><div class="pm-top"><span class="pm-waffle">&#8943;</span><b>Microsoft Intune admin center</b><span class="pm-sp"></span><span class="pm-user">bibrani@contoso.day</span></div><div class="pm-crumbs"><span>Home</span><span>Devices | Configuration</span></div><div class="pm-title">VPN &middot; iOS/iPadOS &middot; Contoso VPN</div><div class="pm-body"><div class="pm-steps"><span class="done"><i>1</i>Basics</span><span class="on"><i>2</i>Configuration settings</span><span class=""><i>3</i>Assignments</span><span class=""><i>4</i>Review + create</span></div><div class="pm-form"><div class="pm-row"><label>Connection type</label><div class="pm-val"><span class="pm-in pm-sel">IKEv2</span></div></div><div class="pm-row"><label>Connection name</label><div class="pm-val"><span class="pm-in">Contoso VPN</span></div></div><div class="pm-row"><label>VPN server address</label><div class="pm-val"><span class="pm-in">vpn.contoso.day</span></div></div><div class="pm-row"><label>Remote identifier</label><div class="pm-val"><span class="pm-in">azuregateway-xxxxxxxx-…vpn.azure.com</span></div></div><div class="pm-row"><label>Local identifier</label><div class="pm-val"><span class="pm-in">&nbsp;</span></div></div><div class="pm-row"><label>Client Authentication type</label><div class="pm-val"><span class="pm-in pm-sel">Machine authentication</span></div></div><div class="pm-row"><label>Authentication method</label><div class="pm-val"><span class="pm-in pm-sel">Certificates</span></div></div><div class="pm-row"><label>Authentication certificate</label><div class="pm-val"><span class="pm-in pm-sel">Contoso VPN user certificate (SCEP)</span></div></div><div class="pm-row"><label>Split tunneling</label><div class="pm-val"><span class="pm-tog"><span class="on">Enable</span><span class="">Disable</span></span></div></div></div></div></div><figcaption><span class="illus">ILLUSTRATION</span>VPN profile: base settings.</figcaption></figure><figure class="shot mockfig"><div class="pm"><div class="pm-top"><span class="pm-waffle">&#8943;</span><b>Microsoft Intune admin center</b><span class="pm-sp"></span><span class="pm-user">bibrani@contoso.day</span></div><div class="pm-crumbs"><span>Home</span><span>Devices | Configuration</span></div><div class="pm-title">VPN &middot; IKEv2 settings</div><div class="pm-body"><div class="pm-form"><div class="pm-row"><label>Certificate revocation check</label><div class="pm-val"><span class="pm-tog"><span class="on">Enable</span><span class="">Disable</span></span></div></div><div class="pm-row"><label>Enable MOBIKE / Redirect</label><div class="pm-val"><span class="pm-tog"><span class="on">Enable</span><span class="">Disable</span></span></div></div><div class="pm-row"><label>Dead peer detection rate</label><div class="pm-val"><span class="pm-in pm-sel">Medium</span></div></div><div class="pm-row"><label>Perfect forward secrecy</label><div class="pm-val"><span class="pm-tog"><span class="on">Enable</span><span class="">Disable</span></span></div></div><div class="pm-row"><label>IKE SA: encryption · integrity</label><div class="pm-val"><span class="pm-in pm-sel">AES-256 &middot; SHA2-384</span></div></div><div class="pm-row"><label>IKE SA: Diffie-Hellman group · lifetime</label><div class="pm-val"><span class="pm-in pm-sel">20 &middot; 1440 minutes</span></div></div><div class="pm-row"><label>Child SA: encryption · integrity</label><div class="pm-val"><span class="pm-in pm-sel">AES-256 &middot; SHA2-256</span></div></div><div class="pm-row"><label>Child SA: Diffie-Hellman group · lifetime</label><div class="pm-val"><span class="pm-in pm-sel">20 &middot; 480 minutes</span></div></div></div></div></div><figcaption><span class="illus">ILLUSTRATION</span>VPN profile: IKEv2 settings and security association parameters.</figcaption></figure><figure class="shot mockfig"><div class="pm"><div class="pm-top"><span class="pm-waffle">&#8943;</span><b>Microsoft Intune admin center</b><span class="pm-sp"></span><span class="pm-user">bibrani@contoso.day</span></div><div class="pm-crumbs"><span>Home</span><span>Devices</span></div><div class="pm-title">Devices | Configuration</div><div class="pm-body"><div class="pm-toolbar"><span><b class="pm-btn">+ Create</b></span><span>&#8635; Refresh</span><span>Export</span></div><table class="pm-tbl"><thead><tr><th>Policy name</th><th>Platform</th><th>Policy type</th><th>Assigned to</th></tr></thead><tbody><tr><td><a>Contoso VPN Root CA &ndash; Trusted (iOS)</a></td><td>iOS/iPadOS</td><td>Trusted certificate</td><td>Contoso VPN Users</td></tr><tr><td><a>Contoso VPN Issuing CA &ndash; Trusted (iOS)</a></td><td>iOS/iPadOS</td><td>Trusted certificate</td><td>Contoso VPN Users</td></tr><tr><td><a>Contoso VPN user certificate</a></td><td>iOS/iPadOS</td><td>SCEP certificate</td><td>Contoso VPN Users</td></tr><tr><td><a>Contoso VPN</a></td><td>iOS/iPadOS</td><td>VPN</td><td>Contoso VPN Users</td></tr></tbody></table></div></div><figcaption><span class="illus">ILLUSTRATION</span>Assignments: all four profiles to the same group.</figcaption></figure><div class="note "><b>One certificate per VPN profile</b>On iOS, a SCEP profile referenced by a VPN profile delivers a separate certificate for that VPN profile — you may see two Cloud PKI certificates on the device.<span class="src"><a href="#refs" class="jump" title="Create and assign SCEP certificate profiles in Intune">6</a></span></div></section>
+<section class="chapter" id="lab5" data-title="Lab 5 · Cloudflare DNS" hidden>
+<h2 class="ch">Lab 5 · Cloudflare DNS for contoso.day</h2><p class="lead">Two names: <code>vpn.contoso.day</code> for the gateway and <code>portal.contoso.day</code> for the company portal. Both must be <b>DNS only</b> (grey cloud).</p>
+<table class="t"><thead><tr><th>Type</th><th>Name</th><th>Content</th><th>Proxy status</th><th>TTL</th><th>Why</th></tr></thead><tbody><tr><td>CNAME</td><td><code>vpn</code></td><td><code>azuregateway-xxxxxxxx-…vpn.azure.com</code></td><td>DNS only</td><td>Auto</td><td>Cloudflare proxies only HTTP/HTTPS; other TCP/UDP needs Spectrum, so IKE (UDP 500/4500) must go straight to Azure<span class="src"><a href="#refs" class="jump" title="Cloudflare: Proxy status">23</a>,<a href="#refs" class="jump" title="Cloudflare: Proxying limitations (ports and protocols)">24</a></span></td></tr><tr><td>A</td><td><code>portal</code></td><td><code>10.70.2.x</code> (private endpoint IP)</td><td>DNS only</td><td>Auto</td><td>Resolves anywhere, reachable only through the tunnel — avoids the iOS split-DNS gap</td></tr><tr><td>TXT</td><td><code>asuid.portal</code></td><td>Container App <code>customDomainVerificationId</code></td><td>—</td><td>Auto</td><td>Domain ownership check for the custom domain<span class="src"><a href="#refs" class="jump" title="Custom domain names and bring-your-own certificates in Azure Container Apps">18</a></span></td></tr><tr><td>TXT</td><td><code>_acme-challenge.portal</code></td><td>Value printed by certbot (temporary)</td><td>—</td><td>60 s</td><td>DNS-01 validation for the portal TLS certificate</td></tr></tbody></table>
+<div class="grid2">
+<div class="card"><h4>Why not proxy <code>vpn</code>?</h4><p>A proxied record answers with Cloudflare anycast IPs and only HTTP/HTTPS is forwarded<span class="src"><a href="#refs" class="jump" title="Cloudflare: Proxy status">23</a>,<a href="#refs" class="jump" title="Cloudflare: Proxying limitations (ports and protocols)">24</a></span>. An IKEv2 client would talk to Cloudflare instead of the gateway and fail.</p></div>
+<div class="card"><h4>Why the Remote ID doesn't change</h4><p>The iPhone validates the gateway certificate against the Remote identifier; iOS requires that name in the certificate SAN<span class="src"><a href="#refs" class="jump" title="strongSwan docs: iOS and macOS interoperability (split DNS, SAN rules)">25</a></span>. The gateway certificate is issued for <code>azuregateway-…vpn.azure.com</code>, so only the <i>server address</i> uses <code>vpn.contoso.day</code>.</p></div>
+<div class="card"><h4>A or CNAME for vpn?</h4><p>CNAME to the gateway name follows the gateway. An A record to the static public IP also works — update it if the gateway is ever rebuilt.</p></div>
+<div class="card"><h4>Certificate for portal.contoso.day</h4><p>The free managed certificate needs the app to be publicly reachable from DigiCert<span class="src"><a href="#refs" class="jump" title="Custom domain names and free managed certificates in Azure Container Apps">19</a></span> — not possible here. Bring your own PFX instead<span class="src"><a href="#refs" class="jump" title="Custom domain names and bring-your-own certificates in Azure Container Apps">18</a></span>.</p></div>
+</div>
+<h3>Issue the portal certificate and bind it</h3>
+<pre><code><span class="c"># Cloud Shell: Let's Encrypt certificate through Cloudflare DNS-01</span>
+pip install --user certbot certbot-dns-cloudflare
+umask 077; echo "dns_cloudflare_api_token = &lt;token with Zone.DNS:Edit on contoso.day&gt;" &gt; ~/cf.ini
+~/.local/bin/certbot certonly --dns-cloudflare --dns-cloudflare-credentials ~/cf.ini \
+  -d portal.contoso.day --key-type rsa --config-dir ~/le --work-dir ~/le --logs-dir ~/le
+openssl pkcs12 -export -out portal.pfx -inkey ~/le/live/portal.contoso.day/privkey.pem \
+  -in ~/le/live/portal.contoso.day/fullchain.pem -passout pass:"$PFX_PASSWORD"
+
+<span class="c"># add TXT asuid.portal + A portal in Cloudflare (values printed below), then:</span>
+PORTAL_PFX_PASSWORD="$PFX_PASSWORD" ./scripts/05-bind-portal-domain.sh portal.contoso.day portal.pfx</code></pre><div class="note warn"><b>Trade-off you should say out loud</b>Publishing a private IP in public DNS reveals an internal address (not a path to it). For Windows or macOS clients that use the VPN DNS, the private DNS zone alone is enough; the public A record exists for the iPhone split-tunnel case.</div><div class="note "><b>Not executed in the recorded run</b>The Cloudflare records and the Let's Encrypt certificate need access to the contoso.day zone, which stays with the zone owner. Everything else in this guide was run end to end.</div></section>
+<section class="chapter" id="lab6" data-title="Lab 6 · iPhone" hidden>
+<h2 class="ch">Lab 6 · Connect from the iPhone</h2><p class="lead">The user experience: install nothing, open Settings, switch the VPN on, browse the portal.</p>
+<ol class="steps"><li><b class='t'>Enroll the iPhone</b>Install <b>Intune Company Portal</b> from the App Store, sign in as the lab user and complete enrollment (management profile installed).</li><li><b class='t'>Sync and wait for the profiles</b>Company Portal › Devices › this iPhone › <b>Check status</b>. The trusted CAs, the SCEP certificate and the <i>Contoso VPN</i> profile arrive within minutes.</li><li><b class='t'>Look at the certificate</b>Settings › General › <b>VPN &amp; Device Management</b> › Management Profile › <b>More Details</b>. You should see the two Contoso CAs and an identity certificate for the user, issued by the issuing CA.</li><li><b class='t'>Connect</b>Settings › <b>VPN</b> › select <i>Contoso VPN</i> › switch <b>Status</b> on. The VPN badge appears in the status bar.</li><li><b class='t'>Open the portal</b>Safari › <code>https://portal.contoso.day</code>. The page says <i>Connected through the Contoso VPN</i> and shows a client IP from <code>172.16.201.0/24</code>.</li><li><b class='t'>Show the contrast</b>Switch the VPN off and reload: the page can't load. The name still resolves (to a private IP), but nothing outside the tunnel can reach it.</li></ol><div class="phones"><div><div class="phone"><div class="screen"><div class="sbar"><span>9:41</span><span>5G</span></div><div class="ios-back">‹ Settings</div><div class="ios-h">VPN &amp; Device Management</div>
+<div class="ios-sec">Mobile device management</div><div class="ios-grp"><div class="ios-row">⚙️ Management Profile<span class="r">Contoso ›</span></div></div>
+<div class="ios-sec">Contains</div><div class="ios-grp"><div class="ios-row">📜 Contoso VPN Root CA<span class="r">›</span></div><div class="ios-row">📜 Contoso VPN Issuing CA<span class="r">›</span></div><div class="ios-row">🔑 bibrani@contoso.day<span class="r">›</span></div><div class="ios-row">🔒 VPN · Contoso VPN<span class="r">›</span></div></div></div></div><div class="phone-cap">Settings › General › VPN &amp; Device Management › Management Profile › More Details</div></div><div><div class="phone"><div class="screen"><div class="sbar"><span>9:41</span><span>5G</span></div><div class="ios-back">‹ Back</div><div class="ios-h">bibrani@contoso.day</div>
+<div class="ios-grp"><div class="ios-row">Issued by<span class="r">Contoso VPN Issuing CA</span></div><div class="ios-row">Expires<span class="r">in 1 year</span></div><div class="ios-row">Key usage<span class="r">Client Auth</span></div><div class="ios-row">Private key<span class="r">on device</span></div></div>
+<div style="padding:10px 18px;color:#6d6d72;font-size:11.5px">Issued by Microsoft Cloud PKI through SCEP. The private key was generated on this iPhone.</div></div></div><div class="phone-cap">Tap the identity certificate to check issuer and expiry</div></div><div><div class="phone"><div class="screen"><div class="sbar"><span>9:41</span><span><span class="vpnbadge">VPN</span> 5G</span></div><div class="ios-back">‹ Settings</div><div class="ios-h">VPN</div>
+<div class="ios-sec">VPN configurations</div><div class="ios-grp vpn-on"><div class="ios-row"><b>Status</b><span class="r" style="color:#000">Connected</span><span class="tog"></span></div><div class="ios-row">✓ Contoso VPN<span class="r">IKEv2 ⓘ</span></div></div>
+<div class="ios-sec">Contoso VPN</div><div class="ios-grp"><div class="ios-row">Server<span class="r">vpn.contoso.day</span></div><div class="ios-row">Assigned IP<span class="r">172.16.201.x</span></div><div class="ios-row">Connect On Demand<span class="tog off"></span></div></div></div></div><div class="phone-cap">Settings › VPN › Contoso VPN — toggle Status to Connected</div></div><div><div class="phone"><div class="screen"><div class="sbar"><span>9:41</span><span>5G</span></div><div style="background:#fff;margin:4px 10px;border-radius:10px;padding:8px 10px;font-size:12px;color:#3c3c43">🔒 portal.contoso.day</div>
+<div style="background:linear-gradient(120deg,#0f6cbd,#0078d4 55%,#8661c5);color:#fff;padding:14px 14px 18px;margin-top:6px"><div style="font-weight:600">Contoso</div><div style="font-size:19px;font-weight:600;margin-top:6px">Company Portal</div></div>
+<div style="background:#fff;margin:10px;border-radius:10px;padding:10px"><span style="background:#dff6dd;color:#107c10;border-radius:20px;padding:3px 8px;font-weight:600;font-size:11px">✓ Connected through the Contoso VPN</span><div style="margin-top:8px;font-size:11.5px;color:#616161">Client IP seen by the app</div><div>172.16.201.x</div></div></div></div><div class="phone-cap">Safari › https://portal.contoso.day</div></div></div><div class="note "><b>Drawings, not screenshots</b>The phone screens above are <span class='illus'>ILLUSTRATION</span>s of the iOS screens you will see; wording differs slightly between iOS versions. Capture your own device screenshots during the rehearsal.</div><div class="note poc"><b>⚠ PoC on the device</b>If the profile shows <i>Connected</i> but the portal name doesn't resolve, the device isn't using the A record (check the Cloudflare record and that the phone's DNS doesn't filter private answers). If the tunnel fails with <i>user authentication failed</i>, see Lab 7.</div></section>
+<section class="chapter" id="lab7" data-title="Lab 7 · Validate" hidden>
+<h2 class="ch">Lab 7 · Validate &amp; troubleshoot</h2><p class="lead">What was tested in the recorded run, how to read the gateway logs, and the failures you are most likely to meet.</p>
+<h3>Recorded validation</h3>
+<div class="note warn"><b>Pending</b>Test evidence will be added after the run.</div>
+<h3>Validate the Azure side without a phone</h3>
+<p>Before handing the iPhone to the audience, prove the Azure path on its own. <code>06-test-client.sh</code> builds a throw-away Ubuntu VM in a separate resource group, trusts a short-lived <b>test</b> root on the gateway, and connects with strongSwan using the same IKEv2 policy (AES-256, SHA-384, DH 20; child AES-256, SHA-256, PFS 20). The client settings follow the Learn strongSwan example: <code>leftauth=pubkey</code> and <code>rightid=%&lt;VpnServer&gt;</code>.<span class="src"><a href="#refs" class="jump" title="Configure a VPN client for P2S certificate authentication">11</a></span></p>
+<pre><code>./scripts/06-test-client.sh          # VM + tunnel + DNS and HTTPS checks
+./scripts/06-test-client.sh cleanup  # remove the test root and the VM</code></pre><div class="note warn"><b>Test certificates stay out of production</b>The test root is only trusted for this check and is removed by the cleanup step. Cloud PKI itself is proven from the iPhone in Lab 6.</div>
+<p>The run prints the IKE proposal the gateway selected, the configuration payload (virtual IP and DNS), the DNS answer from <code>10.70.1.4</code>, the portal response through the tunnel, and the public URL returning 403.</p>
+<h3>Query the gateway logs</h3>
+<pre><code>// Log Analytics workspace log-contoso-cpki-vpn
+AzureDiagnostics
+| where Category in ("P2SDiagnosticLog", "IKEDiagnosticLog")
+| where TimeGenerated &gt; ago(1h)
+| project TimeGenerated, Category, Message
+| order by TimeGenerated desc</code></pre><figure class="shot"><div style="padding:40px;text-align:center;color:#8a8886;background:repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px)">Screenshot pending: 07-law-query</div><figcaption><span class="real">REAL</span>Log Analytics: P2S and IKE diagnostics for the test connection.</figcaption></figure>
+<h3>Common failures</h3>
+<table class="t"><thead><tr><th>Symptom on the iPhone</th><th>Likely cause</th><th>Fix</th></tr></thead><tbody><tr><td><i>Server did not respond</i></td><td>Cloudflare record proxied, wrong server address, or UDP 500/4500 blocked on the network</td><td>Record must be DNS only; try cellular instead of guest Wi-Fi</td></tr><tr><td><i>Remote ID / certificate</i> error</td><td>Remote identifier set to <code>vpn.contoso.day</code></td><td>Use the <code>azuregateway-…vpn.azure.com</code> name from VpnSettings.xml</td></tr><tr><td><i>User authentication failed</i></td><td>Gateway doesn't trust the issuing CA, certificate lacks Client Authentication, thumbprint revoked, or EAP selected</td><td>Upload root then issuing CA; EKU on CA and SCEP profile; <i>Machine authentication</i>; if it persists set Local identifier to the certificate subject name</td></tr><tr><td><i>Negotiation failed / no proposal chosen</i></td><td>Crypto mismatch (for example DH group 2 default, or GCM chosen in Intune)</td><td>Match the gateway policy: AES-256, SHA2-384, DH 20; child SHA2-256, DH 20</td></tr><tr><td>VPN connected, portal name doesn't resolve</td><td>iOS split-tunnel DNS behaviour</td><td>Use <code>portal.contoso.day</code> A record (Lab 5)</td></tr><tr><td>403 <i>public network access is disabled</i></td><td>Traffic reached the public endpoint, not the private endpoint</td><td>Name resolved to a public IP — check DNS answer and that the tunnel is up</td></tr><tr><td>No certificate on the device</td><td>SCEP profile not assigned with the trusted root profile, or subject variable missing in Entra ID</td><td>Assign all profiles to one group; check the SCEP profile report<span class="src"><a href="#refs" class="jump" title="Create and assign SCEP certificate profiles in Intune">6</a>,<a href="#refs" class="jump" title="Configure root and issuing CA for Microsoft Cloud PKI">2</a></span></td></tr></tbody></table></section>
+<section class="chapter" id="operate" data-title="Operate &amp; clean up" hidden>
+<h2 class="ch">Operate: revoke, renew, monitor, clean up</h2>
+<h3>Revoke a lost iPhone</h3>
+<ol class="steps"><li><b class='t'>Retire or wipe the device in Intune</b>Removing the management profile removes its certificates from the device.</li><li><b class='t'>Revoke the leaf in Cloud PKI</b>Tenant administration › Cloud PKI › issuing CA › <b>View all certificates</b> › select › Revoke. The CRL is republished on every revocation.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span></li><li><b class='t'>Block the thumbprint on the gateway</b>Azure certificate authentication uses the gateway's own revoked-certificate list<span class="src"><a href="#refs" class="jump" title="Configure server settings for P2S certificate authentication">10</a></span>.<pre><code>./scripts/04-revoke-client-cert.sh lost-iphone-bibrani &lt;SHA1-thumbprint&gt;</code></pre></li></ol><div class="note poc"><b>⚠ PoC item</b>Learn describes the gateway's revoked-certificate list for Azure certificate authentication; it doesn't describe CRL checking for this mode. Until you have tested it, treat Cloud PKI revocation and the gateway list as two separate steps.</div>
+<h3>Renewal</h3><p>The SCEP profile renews the certificate when the renewal threshold is reached (20 % remaining in this lab). On iOS the device must be unlocked while syncing, and an expired certificate isn't renewed automatically.<span class="src"><a href="#refs" class="jump" title="Create and assign SCEP certificate profiles in Intune">6</a></span> The CAs themselves have long validity; plan CA renewal before the issuing CA's remaining validity drops below the leaf validity.</p>
+<h3>Monitor</h3><p>Gateway P2S connection count and bandwidth metrics plus the diagnostic logs in Log Analytics; Cloud PKI reporting dashboard (refreshed every 24 hours) for active, expired and revoked certificates.<span class="src"><a href="#refs" class="jump" title="Overview of Microsoft Cloud PKI for Microsoft Intune">1</a></span></p>
+<h3>Clean up</h3>
+<pre><code>./scripts/99-cleanup.sh   # deletes rg-contoso-cpki-vpn
+<span class="c"># Intune: delete the VPN, SCEP and trusted certificate profiles.</span>
+<span class="c"># Cloud PKI CAs count against the 3-CA limit; deleting a CA needs pause, revoke leaves, revoke CA, delete.</span></code></pre><div class="note warn"><b>Cloudflare</b>Remove the <code>vpn</code>, <code>portal</code> and <code>asuid.portal</code> records after the demo.</div></section>
+<section class="chapter" id="code" data-title="Bicep &amp; scripts" hidden><h2 class="ch">Bicep &amp; scripts</h2><p class="lead">Everything lives in <a href="https://github.com/ibranibeny/contoso-cloudpki-vpn-lab" target="_blank" rel="noopener">github.com/ibranibeny/contoso-cloudpki-vpn-lab</a>. Region default: <code>indonesiacentral</code>.</p><table class="t"><thead><tr><th>File</th><th>What it does</th></tr></thead><tbody><tr><td><code>infra/main.bicep</code></td><td>All Azure resources and outputs</td></tr><tr><td><code>infra/main.bicepparam</code></td><td>First-run parameters</td></tr><tr><td><code>app/portal.py</code></td><td>The company portal (Python standard library only)</td></tr><tr><td><code>scripts/01-deploy-infra.sh</code></td><td>Resource group + deployment</td></tr><tr><td><code>scripts/02-add-cloudpki-cas.sh</code></td><td>Trust Cloud PKI root + issuing CA on the gateway</td></tr><tr><td><code>scripts/03-vpn-profile-values.sh</code></td><td>Remote identifier and other values for the Intune VPN profile</td></tr><tr><td><code>scripts/04-revoke-client-cert.sh</code></td><td>Block a client certificate thumbprint</td></tr><tr><td><code>scripts/05-bind-portal-domain.sh</code></td><td>Bind portal.contoso.day with your PFX</td></tr><tr><td><code>scripts/99-cleanup.sh</code></td><td>Delete the resource group</td></tr></tbody></table><h3><code>infra/main.bicep</code></h3><pre><code>// -----------------------------------------------------------------------------
+// Contoso Cloud PKI VPN lab
+// iPhone (Cloud PKI certificate) --IKEv2/IPsec P2S--&gt; Azure VPN Gateway
+//   --&gt; VNet (DNS Private Resolver) --&gt; Private Endpoint --&gt; Azure Container Apps
+// Region: Indonesia Central (indonesiacentral) by default.
+// -----------------------------------------------------------------------------
+targetScope = 'resourceGroup'
+
+@description('Azure region for every resource.')
+param location string = resourceGroup().location
+
+@description('Short prefix used in every resource name.')
+@maxLength(12)
+param prefix string = 'contoso'
+
+@description('Address space of the hub virtual network.')
+param vnetAddressPrefix string = '10.70.0.0/16'
+
+@description('GatewaySubnet. Microsoft Learn recommends /27 or larger.')
+param gatewaySubnetPrefix string = '10.70.0.0/27'
+
+@description('Subnet delegated to the DNS Private Resolver inbound endpoint (/28 to /24).')
+param dnsInboundSubnetPrefix string = '10.70.1.0/28'
+
+@description('Static IP of the DNS Private Resolver inbound endpoint. It is also set as the VNet DNS server, so P2S clients receive it.')
+param dnsInboundIp string = '10.70.1.4'
+
+@description('Subnet for private endpoints.')
+param privateEndpointSubnetPrefix string = '10.70.2.0/24'
+
+@description('Address pool handed to P2S VPN clients. Must not overlap the VNet or any client network (home Wi-Fi, carrier).')
+param vpnClientAddressPool string = '172.16.201.0/24'
+
+@description('VPN gateway SKU. New gateways must use an availability-zone (AZ) SKU.')
+@allowed([
+  'VpnGw1AZ'
+  'VpnGw2AZ'
+  'VpnGw3AZ'
+  'VpnGw4AZ'
+  'VpnGw5AZ'
+])
+param vpnGatewaySku string = 'VpnGw1AZ'
+
+@description('Trusted CAs for P2S certificate authentication, in this order: Cloud PKI root CA, then Cloud PKI issuing CA. Each item: { name: string, publicCertData: Base64 DER without BEGIN/END lines }.')
+param p2sTrustedCas array = []
+
+@description('Client certificates the gateway must refuse: [{ name, thumbprint }]. The gateway does not read the Cloud PKI CRL.')
+param p2sRevokedCertificates array = []
+
+@description('Apply the hardened IKEv2/IPsec policy for P2S (AES256, SHA384/SHA256, ECP384 + PFS). Match it in the Intune iOS VPN profile.')
+param useCustomIpsecPolicy bool = true
+
+@description('Container image for the company portal (stdlib Python, no registry needed).')
+param containerImage string = 'mcr.microsoft.com/azurelinux/base/python:3.12'
+
+@description('Optional custom host name for the portal, for example portal.contoso.day. Leave empty on the first run.')
+param portalCustomDomain string = ''
+
+@description('PFX (Base64) for portalCustomDomain. Required only when portalCustomDomain is set.')
+@secure()
+param portalCertificatePfxBase64 string = ''
+
+@description('Password of the PFX.')
+@secure()
+param portalCertificatePassword string = ''
+
+param tags object = {
+  workload: 'cloudpki-vpn-lab'
+  environment: 'demo'
+}
+
+var vpnGatewayGeneration = vpnGatewaySku == 'VpnGw1AZ' ? 'Generation1' : 'Generation2'
+var acaPrivateDnsZoneName = 'privatelink.${location}.azurecontainerapps.io'
+var useCustomDomain = !empty(portalCustomDomain)
+
+// Trusted CAs for point-to-site: root first, then the issuing (intermediate) CA.
+var p2sRootCertificates = [
+  for ca in p2sTrustedCas: {
+    name: ca.name
+    properties: {
+      publicCertData: ca.publicCertData
+    }
+  }
+]
+var p2sRevokedList = [
+  for revoked in p2sRevokedCertificates: {
+    name: revoked.name
+    properties: {
+      thumbprint: revoked.thumbprint
+    }
+  }
+]
+
+// ---------------------------------------------------------------- monitoring
+resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
+  name: 'log-${prefix}-cpki-vpn'
+  location: location
+  tags: tags
+  properties: {
+    sku: {
+      name: 'PerGB2018'
+    }
+    retentionInDays: 30
+  }
+}
+
+// ---------------------------------------------------------------- network
+resource nsgPrivateEndpoints 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
+  name: 'nsg-${prefix}-snet-private-endpoints'
+  location: location
+  tags: tags
+  properties: {
+    securityRules: [
+      {
+        name: 'Allow-P2S-Clients-Web'
+        properties: {
+          priority: 100
+          direction: 'Inbound'
+          access: 'Allow'
+          protocol: 'Tcp'
+          sourceAddressPrefix: vpnClientAddressPool
+          sourcePortRange: '*'
+          destinationAddressPrefix: privateEndpointSubnetPrefix
+          destinationPortRanges: [
+            '80'
+            '443'
+          ]
+        }
+      }
+      {
+        name: 'Allow-VNet-Web'
+        properties: {
+          priority: 110
+          direction: 'Inbound'
+          access: 'Allow'
+          protocol: 'Tcp'
+          sourceAddressPrefix: vnetAddressPrefix
+          sourcePortRange: '*'
+          destinationAddressPrefix: privateEndpointSubnetPrefix
+          destinationPortRanges: [
+            '80'
+            '443'
+          ]
+        }
+      }
+      {
+        name: 'Deny-All-Other-Inbound'
+        properties: {
+          priority: 4000
+          direction: 'Inbound'
+          access: 'Deny'
+          protocol: '*'
+          sourceAddressPrefix: '*'
+          sourcePortRange: '*'
+          destinationAddressPrefix: '*'
+          destinationPortRange: '*'
+        }
+      }
+    ]
+  }
+}
+
+resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
+  name: 'vnet-${prefix}-hub'
+  location: location
+  tags: tags
+  properties: {
+    addressSpace: {
+      addressPrefixes: [
+        vnetAddressPrefix
+      ]
+    }
+    // P2S clients receive the VNet DNS servers. Azure-provided DNS (168.63.129.16)
+    // is not reachable from a VPN client, so point the VNet at the resolver.
+    dhcpOptions: {
+      dnsServers: [
+        dnsInboundIp
+      ]
+    }
+    subnets: [
+      {
+        name: 'GatewaySubnet'
+        properties: {
+          addressPrefix: gatewaySubnetPrefix
+        }
+      }
+      {
+        name: 'snet-dns-inbound'
+        properties: {
+          addressPrefix: dnsInboundSubnetPrefix
+          delegations: [
+            {
+              name: 'Microsoft.Network.dnsResolvers'
+              properties: {
+                serviceName: 'Microsoft.Network/dnsResolvers'
+              }
+            }
+          ]
+        }
+      }
+      {
+        name: 'snet-private-endpoints'
+        properties: {
+          addressPrefix: privateEndpointSubnetPrefix
+          networkSecurityGroup: {
+            id: nsgPrivateEndpoints.id
+          }
+          privateEndpointNetworkPolicies: 'Enabled'
+        }
+      }
+    ]
+  }
+}
+
+// ---------------------------------------------------------------- DNS
+resource resolver 'Microsoft.Network/dnsResolvers@2022-07-01' = {
+  name: 'dnspr-${prefix}-hub'
+  location: location
+  tags: tags
+  properties: {
+    virtualNetwork: {
+      id: vnet.id
+    }
+  }
+}
+
+resource resolverInbound 'Microsoft.Network/dnsResolvers/inboundEndpoints@2022-07-01' = {
+  parent: resolver
+  name: 'in-p2s-clients'
+  location: location
+  tags: tags
+  properties: {
+    ipConfigurations: [
+      {
+        subnet: {
+          id: '${vnet.id}/subnets/snet-dns-inbound'
+        }
+        privateIpAllocationMethod: 'Static'
+        privateIpAddress: dnsInboundIp
+      }
+    ]
+  }
+}
+
+resource acaZone 'Microsoft.Network/privateDnsZones@2024-06-01' = {
+  name: acaPrivateDnsZoneName
+  location: 'global'
+  tags: tags
+}
+
+resource acaZoneLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-01' = {
+  parent: acaZone
+  name: 'link-${vnet.name}'
+  location: 'global'
+  tags: tags
+  properties: {
+    registrationEnabled: false
+    virtualNetwork: {
+      id: vnet.id
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Container Apps
+resource cae 'Microsoft.App/managedEnvironments@2025-07-01' = {
+  name: 'cae-${prefix}-portal'
+  location: location
+  tags: tags
+  properties: {
+    appLogsConfiguration: {
+      destination: 'log-analytics'
+      logAnalyticsConfiguration: {
+        customerId: law.properties.customerId
+        sharedKey: law.listKeys().primarySharedKey
+      }
+    }
+    workloadProfiles: [
+      {
+        name: 'Consumption'
+        workloadProfileType: 'Consumption'
+      }
+    ]
+    // Private endpoints need public network access disabled (Microsoft Learn).
+    publicNetworkAccess: 'Disabled'
+  }
+}
+
+resource portalCertificate 'Microsoft.App/managedEnvironments/certificates@2025-07-01' = if (useCustomDomain) {
+  parent: cae
+  name: 'cert-portal'
+  location: location
+  tags: tags
+  properties: {
+    value: portalCertificatePfxBase64
+    password: portalCertificatePassword
+  }
+}
+
+resource portal 'Microsoft.App/containerApps@2025-07-01' = {
+  name: 'ca-${prefix}-portal'
+  location: location
+  tags: tags
+  properties: {
+    environmentId: cae.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: true
+        targetPort: 8080
+        transport: 'auto'
+        allowInsecure: false
+        customDomains: useCustomDomain
+          ? [
+              {
+                name: portalCustomDomain
+                certificateId: portalCertificate.id
+                bindingType: 'SniEnabled'
+              }
+            ]
+          : []
+      }
+    }
+    template: {
+      containers: [
+        {
+          name: 'portal'
+          image: containerImage
+          command: [
+            'python3'
+            '-c'
+          ]
+          args: [
+            loadTextContent('../app/portal.py')
+          ]
+          env: [
+            {
+              name: 'PORTAL_REGION'
+              value: location
+            }
+            {
+              name: 'VPN_CLIENT_POOL'
+              value: vpnClientAddressPool
+            }
+          ]
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          probes: [
+            {
+              type: 'Readiness'
+              httpGet: {
+                path: '/healthz'
+                port: 8080
+              }
+              periodSeconds: 10
+            }
+            {
+              type: 'Liveness'
+              httpGet: {
+                path: '/healthz'
+                port: 8080
+              }
+              periodSeconds: 30
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: 1
+        maxReplicas: 2
+      }
+    }
+  }
+}
+
+resource privateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = {
+  name: 'pe-${cae.name}'
+  location: location
+  tags: tags
+  properties: {
+    subnet: {
+      id: '${vnet.id}/subnets/snet-private-endpoints'
+    }
+    customNetworkInterfaceName: 'nic-pe-${cae.name}'
+    privateLinkServiceConnections: [
+      {
+        name: 'plsc-${cae.name}'
+        properties: {
+          privateLinkServiceId: cae.id
+          groupIds: [
+            'managedEnvironments'
+          ]
+        }
+      }
+    ]
+  }
+}
+
+resource privateEndpointDns 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-05-01' = {
+  parent: privateEndpoint
+  name: 'default'
+  properties: {
+    privateDnsZoneConfigs: [
+      {
+        name: 'containerapps'
+        properties: {
+          privateDnsZoneId: acaZone.id
+        }
+      }
+    ]
+  }
+}
+
+// ---------------------------------------------------------------- VPN gateway (P2S, IKEv2, certificate)
+resource gatewayPip 'Microsoft.Network/publicIPAddresses@2024-05-01' = {
+  name: 'pip-vgw-${prefix}-p2s'
+  location: location
+  tags: tags
+  sku: {
+    name: 'Standard'
+    tier: 'Regional'
+  }
+  zones: [
+    '1'
+    '2'
+    '3'
+  ]
+  properties: {
+    publicIPAllocationMethod: 'Static'
+    publicIPAddressVersion: 'IPv4'
+  }
+}
+
+resource vpnGateway 'Microsoft.Network/virtualNetworkGateways@2024-05-01' = {
+  name: 'vgw-${prefix}-p2s'
+  location: location
+  tags: tags
+  properties: union({
+    gatewayType: 'Vpn'
+    vpnType: 'RouteBased'
+    vpnGatewayGeneration: vpnGatewayGeneration
+    sku: {
+      name: vpnGatewaySku
+      tier: vpnGatewaySku
+    }
+    activeActive: false
+    enableBgp: false
+    ipConfigurations: [
+      {
+        name: 'default'
+        properties: {
+          privateIPAllocationMethod: 'Dynamic'
+          subnet: {
+            id: '${vnet.id}/subnets/GatewaySubnet'
+          }
+          publicIPAddress: {
+            id: gatewayPip.id
+          }
+        }
+      }
+    ]
+  }, empty(p2sTrustedCas) ? {} : {
+    // Point-to-site is switched on once the Cloud PKI CAs are known (Lab 3).
+    vpnClientConfiguration: {
+      vpnClientAddressPool: {
+        addressPrefixes: [
+          vpnClientAddressPool
+        ]
+      }
+      vpnClientProtocols: [
+        'IkeV2'
+      ]
+      vpnAuthenticationTypes: [
+        'Certificate'
+      ]
+      vpnClientRootCertificates: p2sRootCertificates
+      vpnClientRevokedCertificates: p2sRevokedList
+      vpnClientIpsecPolicies: useCustomIpsecPolicy
+        ? [
+            {
+              ikeEncryption: 'AES256'
+              ikeIntegrity: 'SHA384'
+              dhGroup: 'ECP384'
+              ipsecEncryption: 'AES256'
+              ipsecIntegrity: 'SHA256'
+              pfsGroup: 'ECP384'
+              saLifeTimeSeconds: 28800
+              saDataSizeKilobytes: 102400000
+            }
+          ]
+        : []
+    }
+  })
+}
+
+resource vpnGatewayDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  name: 'to-${law.name}'
+  scope: vpnGateway
+  properties: {
+    workspaceId: law.id
+    logs: [
+      {
+        category: 'GatewayDiagnosticLog'
+        enabled: true
+      }
+      {
+        category: 'TunnelDiagnosticLog'
+        enabled: true
+      }
+      {
+        category: 'RouteDiagnosticLog'
+        enabled: true
+      }
+      {
+        category: 'IKEDiagnosticLog'
+        enabled: true
+      }
+      {
+        category: 'P2SDiagnosticLog'
+        enabled: true
+      }
+    ]
+    metrics: [
+      {
+        category: 'AllMetrics'
+        enabled: true
+      }
+    ]
+  }
+}
+
+// ---------------------------------------------------------------- outputs
+output vpnGatewayName string = vpnGateway.name
+output vpnGatewayPublicIp string = gatewayPip.properties.ipAddress
+output vpnClientAddressPool string = vpnClientAddressPool
+output dnsResolverInboundIp string = dnsInboundIp
+// The private endpoint IP is read after deployment (scripts/show-outputs.sh) from its NIC.
+output privateEndpointNicName string = 'nic-pe-${cae.name}'
+output portalFqdn string = portal.properties.configuration.ingress.fqdn
+output portalCustomDomainVerificationId string = portal.properties.customDomainVerificationId
+output environmentDefaultDomain string = cae.properties.defaultDomain
+output acaPrivateDnsZone string = acaZone.name
+output logAnalyticsWorkspace string = law.name
+</code></pre><h3><code>infra/main.bicepparam</code></h3><pre><code>using 'main.bicep'
+
+// First run: leave p2sTrustedCas empty. After you create the Cloud PKI CAs,
+// run scripts/03-add-cloudpki-cas.sh (it fills this list for you).
+param location = 'indonesiacentral'
+param prefix = 'contoso'
+param vpnGatewaySku = 'VpnGw1AZ'
+param vpnClientAddressPool = '172.16.201.0/24'
+param p2sTrustedCas = []
+param useCustomIpsecPolicy = true
+</code></pre><h3><code>scripts/00-env.sh</code></h3><pre><code># Shared settings for the lab scripts. Source it: source scripts/00-env.sh
+export RG="${RG:-rg-contoso-cpki-vpn}"
+export LOCATION="${LOCATION:-indonesiacentral}"
+export PREFIX="${PREFIX:-contoso}"
+export GW="${GW:-vgw-${PREFIX}-p2s}"
+export APP="${APP:-ca-${PREFIX}-portal}"
+export ENV_NAME="${ENV_NAME:-cae-${PREFIX}-portal}"
+export LAB_DIR="${LAB_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." &amp;&amp; pwd)}"
+export STATE_DIR="${STATE_DIR:-$LAB_DIR/.state}"
+mkdir -p "$STATE_DIR"
+
+# Writes infra parameters as JSON from the files in .state/ (CAs, revoked, custom domain)
+write_params() {
+  local cas='[]' revoked='[]'
+  [ -f "$STATE_DIR/p2s-cas.json" ] &amp;&amp; cas=$(cat "$STATE_DIR/p2s-cas.json")
+  [ -f "$STATE_DIR/p2s-revoked.json" ] &amp;&amp; revoked=$(cat "$STATE_DIR/p2s-revoked.json")
+  jq -n --arg loc "$LOCATION" --arg prefix "$PREFIX" \
+        --argjson cas "$cas" --argjson revoked "$revoked" \
+        --arg domain "${PORTAL_DOMAIN:-}" --arg pfx "${PORTAL_PFX_B64:-}" --arg pw "${PORTAL_PFX_PASSWORD:-}" '{
+    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+    contentVersion: "1.0.0.0",
+    parameters: {
+      location: {value: $loc}, prefix: {value: $prefix},
+      p2sTrustedCas: {value: $cas}, p2sRevokedCertificates: {value: $revoked},
+      portalCustomDomain: {value: $domain},
+      portalCertificatePfxBase64: {value: $pfx}, portalCertificatePassword: {value: $pw}
+    }}' &gt; "$STATE_DIR/params.json"
+}
+
+deploy() { # deploy &lt;deployment-name&gt; [extra az args]
+  local name="$1"; shift
+  write_params
+  az deployment group create -g "$RG" -n "$name" \
+    --template-file "$LAB_DIR/infra/main.bicep" \
+    --parameters @"$STATE_DIR/params.json" "$@"
+}
+</code></pre><h3><code>scripts/01-deploy-infra.sh</code></h3><pre><code>#!/usr/bin/env bash
+# Step 1 - Deploy network, DNS, VPN gateway (P2S IKEv2 + certificate auth) and the
+# private Container Apps portal into Indonesia Central. The gateway takes 30-45 min.
+set -euo pipefail
+source "$(dirname "$0")/00-env.sh"
+
+az group create -n "$RG" -l "$LOCATION" --tags workload=cloudpki-vpn-lab -o none
+echo "Resource group $RG ready in $LOCATION. Starting deployment..."
+deploy cpki-vpn-infra --no-wait
+echo "Deployment 'cpki-vpn-infra' started. Watch it in the portal (Resource group &gt; Deployments) or run:"
+echo "  az deployment group wait -g $RG -n cpki-vpn-infra --created &amp;&amp; scripts/show-outputs.sh"
+</code></pre><h3><code>scripts/02-add-cloudpki-cas.sh</code></h3><pre><code>#!/usr/bin/env bash
+# Step 2 - Trust the Cloud PKI CAs on the VPN gateway.
+# Usage: scripts/02-add-cloudpki-cas.sh &lt;root-ca.cer|https-url&gt; &lt;issuing-ca.cer|https-url&gt;
+# Accepts DER or PEM files, or the CA certificate URL shown in Intune (Cloud PKI &gt; CA &gt; Properties).
+# Microsoft Learn: upload the root first, then the intermediate (issuing) CA.
+set -euo pipefail
+source "$(dirname "$0")/00-env.sh"
+[ $# -eq 2 ] || { echo "usage: $0 &lt;root-ca&gt; &lt;issuing-ca&gt;"; exit 1; }
+
+to_b64() {
+  local src="$1" tmp; tmp=$(mktemp)
+  if [[ "$src" =~ ^https?:// ]]; then curl -fsSL "$src" -o "$tmp"; else cp "$src" "$tmp"; fi
+  if grep -q "BEGIN CERTIFICATE" "$tmp" 2&gt;/dev/null; then
+    openssl x509 -in "$tmp" -outform der -out "$tmp.der"
+  else
+    openssl x509 -inform der -in "$tmp" -outform der -out "$tmp.der"
+  fi
+  openssl x509 -inform der -in "$tmp.der" -noout -subject -issuer -enddate -fingerprint -sha1 &gt;&amp;2
+  echo "---" &gt;&amp;2
+  base64 -w0 "$tmp.der"
+}
+
+ROOT_B64=$(to_b64 "$1")
+ISSUING_B64=$(to_b64 "$2")
+jq -n --arg r "$ROOT_B64" --arg i "$ISSUING_B64" \
+  '[{name:"CloudPKI-Root-CA", publicCertData:$r}, {name:"CloudPKI-Issuing-CA", publicCertData:$i}]' \
+  &gt; "$STATE_DIR/p2s-cas.json"
+echo "Updating the gateway with 2 trusted CAs (takes a few minutes)..."
+deploy cpki-vpn-cas -o none
+az network vnet-gateway show -g "$RG" -n "$GW" \
+  --query "vpnClientConfiguration.vpnClientRootCertificates[].name" -o tsv
+</code></pre><h3><code>scripts/03-vpn-profile-values.sh</code></h3><pre><code>#!/usr/bin/env bash
+# Step 3 - Read the values the Intune iOS VPN profile needs.
+set -euo pipefail
+source "$(dirname "$0")/00-env.sh"
+cd "$STATE_DIR"
+url=$(az network vnet-gateway vpn-client generate -g "$RG" -n "$GW" -o tsv)
+curl -fsSL "$url" -o vpnclient.zip
+rm -rf vpnclient &amp;&amp; unzip -q vpnclient.zip -d vpnclient
+server=$(grep -oP '(?&lt;=&lt;VpnServer&gt;)[^&lt;]+' vpnclient/Generic/VpnSettings.xml)
+pip=$(az network public-ip show -g "$RG" -n "pip-vgw-${PREFIX}-p2s" --query ipAddress -o tsv)
+routes=$(grep -oP '(?&lt;=&lt;Route&gt;)[^&lt;]+' vpnclient/Generic/VpnSettings.xml | paste -sd, - || true)
+echo "$server" &gt; vpn-server.txt
+cat &lt;&lt;OUT
+
+Intune &gt; Devices &gt; Configuration &gt; Create &gt; iOS/iPadOS &gt; Templates &gt; VPN
+  Connection type ........ IKEv2
+  VPN server address ..... vpn.contoso.day   (Cloudflare CNAME -&gt; $server)
+                           or $server directly
+  Remote identifier ...... $server
+  Authentication method .. Certificates (Cloud PKI SCEP profile)
+Gateway public IP ........ $pip
+Routes pushed to clients . ${routes:-VNet address space}
+Server root (VpnServerRoot.cer) subject:
+$(openssl x509 -inform der -in vpnclient/Generic/VpnServerRoot.cer -noout -subject 2&gt;/dev/null || openssl x509 -in vpnclient/Generic/VpnServerRoot.cer -noout -subject)
+OUT
+</code></pre><h3><code>scripts/04-revoke-client-cert.sh</code></h3><pre><code>#!/usr/bin/env bash
+# Block one client certificate on the gateway by thumbprint.
+# The gateway does not check the Cloud PKI CRL, so revoke in Intune AND add the thumbprint here.
+# Usage: scripts/04-revoke-client-cert.sh &lt;name&gt; &lt;sha1-thumbprint&gt;
+set -euo pipefail
+source "$(dirname "$0")/00-env.sh"
+[ $# -eq 2 ] || { echo "usage: $0 &lt;name&gt; &lt;thumbprint&gt;"; exit 1; }
+thumb=$(echo "$2" | tr -d ': ' | tr '[:lower:]' '[:upper:]')
+file="$STATE_DIR/p2s-revoked.json"; [ -f "$file" ] || echo '[]' &gt; "$file"
+jq --arg n "$1" --arg t "$thumb" '. + [{name:$n, thumbprint:$t}] | unique_by(.thumbprint)' "$file" &gt; "$file.tmp" &amp;&amp; mv "$file.tmp" "$file"
+deploy cpki-vpn-revoke -o none
+az network vnet-gateway show -g "$RG" -n "$GW" --query "vpnClientConfiguration.vpnClientRevokedCertificates[].{name:name,thumbprint:thumbprint}" -o table
+</code></pre><h3><code>scripts/05-bind-portal-domain.sh</code></h3><pre><code>#!/usr/bin/env bash
+# Optional - publish the portal as https://portal.contoso.day for iPhone users.
+# Needs: a PFX for the host name (for example from Let's Encrypt, DNS-01 on Cloudflare)
+#        and two Cloudflare records (DNS only): TXT asuid.portal and A portal -&gt; private endpoint IP.
+# Usage: PORTAL_PFX_PASSWORD='...' scripts/05-bind-portal-domain.sh portal.contoso.day portal.pfx
+set -euo pipefail
+source "$(dirname "$0")/00-env.sh"
+[ $# -eq 2 ] || { echo "usage: PORTAL_PFX_PASSWORD=... $0 &lt;host name&gt; &lt;pfx file&gt;"; exit 1; }
+export PORTAL_DOMAIN="$1"
+export PORTAL_PFX_B64; PORTAL_PFX_B64=$(base64 -w0 "$2")
+: "${PORTAL_PFX_PASSWORD:?set PORTAL_PFX_PASSWORD}"
+verify=$(az containerapp show -g "$RG" -n "$APP" --query properties.customDomainVerificationId -o tsv)
+nic=$(az network private-endpoint show -g "$RG" -n "pe-$ENV_NAME" --query "networkInterfaces[0].id" -o tsv)
+peip=$(az network nic show --ids "$nic" --query "ipConfigurations[0].privateIPAddress" -o tsv)
+host="${PORTAL_DOMAIN%%.*}"
+echo "Cloudflare records (Proxy status: DNS only):"
+echo "  TXT  asuid.$host  $verify"
+echo "  A    $host        $peip"
+echo "Checking public DNS for the TXT record..."
+dig +short TXT "asuid.$PORTAL_DOMAIN" @1.1.1.1 | grep -q "$verify" || { echo "TXT asuid.$PORTAL_DOMAIN not found yet. Add it, wait a minute, run again."; exit 2; }
+deploy cpki-vpn-domain -o none
+az containerapp hostname list -g "$RG" -n "$APP" -o table
+</code></pre><h3><code>scripts/06-test-client.sh</code></h3><pre><code>#!/usr/bin/env bash
+# Lab 7 - Validate the Azure side without an iPhone.
+# A temporary Ubuntu VM runs strongSwan with the same IKEv2/IPsec policy as the gateway,
+# authenticates with a short-lived TEST certificate, then checks DNS (10.70.1.4) and HTTPS
+# to the portal through the tunnel. Client settings follow the Microsoft Learn strongSwan
+# example (leftauth=pubkey, rightid=%&lt;VpnServer&gt;), with the custom IPsec policy.
+#   ./scripts/06-test-client.sh prepare   test certificates + trust the test root on the gateway (gateway update, 15-30 min)
+#   ./scripts/06-test-client.sh run       test VM + strongSwan checks (after the gateway update has finished)
+#   ./scripts/06-test-client.sh cleanup   remove the test root from the gateway and delete the test VM
+set -euo pipefail
+source "$(dirname "$0")/00-env.sh"
+TRG="${TRG:-${RG}-testclient}"; VM="${VM:-vm-${PREFIX}-ikev2-test}"; TROOT="lab-test-root"
+W="$STATE_DIR/testclient"; mkdir -p "$W"
+CAS="$STATE_DIR/p2s-cas.json"
+
+case "${1:-}" in
+prepare)
+  # Short-lived test PKI. Lab only: it proves the Azure path; Cloud PKI itself is proven from the iPhone.
+  if [ ! -f "$W/client.crt" ]; then
+    openssl req -x509 -newkey rsa:3072 -sha384 -days 3 -nodes -subj "/CN=Contoso Lab Test Root" \
+      -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
+      -keyout "$W/root.key" -out "$W/root.crt" 2&gt;/dev/null
+    openssl req -newkey rsa:2048 -nodes -subj "/CN=ikev2-test-client" -keyout "$W/client.key" -out "$W/client.csr" 2&gt;/dev/null
+    printf 'basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=clientAuth\nsubjectAltName=DNS:ikev2-test-client\n' &gt; "$W/ext.cnf"
+    openssl x509 -req -in "$W/client.csr" -CA "$W/root.crt" -CAkey "$W/root.key" -CAcreateserial \
+      -days 2 -sha256 -extfile "$W/ext.cnf" -out "$W/client.crt" 2&gt;/dev/null
+  fi
+  data=$(openssl x509 -in "$W/root.crt" -outform der | base64 -w0)
+  cur='[]'; [ -f "$CAS" ] &amp;&amp; cur=$(cat "$CAS")
+  echo "$cur" | jq --arg n "$TROOT" --arg d "$data" '[.[] | select(.name != $n)] + [{name: $n, publicCertData: $d}]' &gt; "$CAS"
+  deploy cpki-vpn-testroot --no-wait
+  echo "Gateway update started. Check progress with:"
+  echo "  az deployment group show -g $RG -n cpki-vpn-testroot --query properties.provisioningState -o tsv"
+  exit 0 ;;
+cleanup)
+  if [ -f "$CAS" ]; then jq --arg n "$TROOT" '[.[] | select(.name != $n)]' "$CAS" &gt; "$CAS.tmp" &amp;&amp; mv "$CAS.tmp" "$CAS"; fi
+  deploy cpki-vpn-testroot-removed --no-wait
+  az group delete -n "$TRG" --yes --no-wait 2&gt;/dev/null || true
+  echo "Cleanup started: test root removed from $GW (deployment cpki-vpn-testroot-removed), $TRG deleting."
+  exit 0 ;;
+run) ;;
+*) echo "usage: $0 prepare|run|cleanup"; exit 1 ;;
+esac
+
+[ -f "$STATE_DIR/vpn-server.txt" ] || "$(dirname "$0")/03-vpn-profile-values.sh" &gt;/dev/null
+SERVER=$(cat "$STATE_DIR/vpn-server.txt")
+FQDN=$(az containerapp show -g "$RG" -n "$APP" --query properties.configuration.ingress.fqdn -o tsv)
+echo "Gateway: $SERVER"; echo "Portal default name: $FQDN"
+
+# 1. Test VM in its own resource group and VNet: no inbound rules, outbound through a Standard public IP.
+if ! az vm show -g "$TRG" -n "$VM" -o none 2&gt;/dev/null; then
+  az group create -n "$TRG" -l "$LOCATION" -o none
+  az vm create -g "$TRG" -n "$VM" --image Ubuntu2404 --size "${TEST_VM_SIZE:-Standard_D2as_v5}" \
+    --admin-username azureuser --generate-ssh-keys --public-ip-sku Standard --nsg-rule NONE \
+    --vnet-name vnet-ikev2-test --vnet-address-prefix 10.99.0.0/24 \
+    --subnet snet-test --subnet-address-prefix 10.99.0.0/27 -o none
+fi
+
+# 2. Gateway server root from the VPN client package (Generic/VpnServerRoot.cer), as PEM.
+SRVROOT=""
+if [ -f "$STATE_DIR/vpnclient/Generic/VpnServerRoot.cer" ]; then
+  SRVROOT=$( (openssl x509 -inform der -in "$STATE_DIR/vpnclient/Generic/VpnServerRoot.cer" 2&gt;/dev/null || \
+              openssl x509 -in "$STATE_DIR/vpnclient/Generic/VpnServerRoot.cer") | base64 -w0)
+fi
+
+cat &gt; "$W/remote.sh" &lt;&lt;REMOTE
+set -e
+export DEBIAN_FRONTEND=noninteractive
+apt-get -qq update &gt;/dev/null
+apt-get -qq install -y strongswan strongswan-pki libstrongswan-extra-plugins dnsutils curl &gt;/dev/null
+echo '$(base64 -w0 "$W/client.crt")' | base64 -d &gt; /etc/ipsec.d/certs/client.crt
+echo '$(base64 -w0 "$W/client.key")' | base64 -d &gt; /etc/ipsec.d/private/client.key
+chmod -R go-rwx /etc/ipsec.d/private /etc/ipsec.d/certs
+if [ -n "$SRVROOT" ]; then echo '$SRVROOT' | base64 -d &gt; /etc/ipsec.d/cacerts/VpnServerRoot.pem; fi
+cp /etc/ssl/certs/DigiCert_Global_Root_G2.pem /etc/ssl/certs/DigiCert_Global_Root_CA.pem /etc/ipsec.d/cacerts/ 2&gt;/dev/null || true
+cat &gt; /etc/ipsec.conf &lt;&lt;'EOC'
+config setup
+    charondebug="ike 2, cfg 2"
+conn azure
+    keyexchange=ikev2
+    type=tunnel
+    left=%any
+    leftauth=pubkey
+    leftcert=client.crt
+    leftid="CN=ikev2-test-client"
+    leftsourceip=%config4
+    leftdns=%config4
+    right=$SERVER
+    rightid=%$SERVER
+    rightauth=pubkey
+    rightsubnet=10.70.0.0/16
+    ike=aes256-sha384-ecp384!
+    esp=aes256-sha256-ecp384!
+    auto=add
+EOC
+echo ': RSA client.key' &gt; /etc/ipsec.secrets
+ipsec restart &gt;/dev/null; sleep 4
+ipsec up azure &gt; /tmp/up.log 2&gt;&amp;1 || true
+echo "== IKE_AUTH and configuration payload"
+grep -E "selected proposal|authentication of|CPRP|virtual IP|installing DNS|established successfully|NO_PROPOSAL|AUTHENTICATION_FAILED|failed|attribute|DNS" /tmp/up.log | sed 's/^.*\] //' | head -24
+echo "== Child SA"; ipsec statusall azure | grep -E "INSTALLED|===|ESTABLISHED" | sed 's/^ *//' | head -6
+echo "== DNS: $FQDN via 10.70.1.4"
+IP=\$(dig +short @10.70.1.4 $FQDN | tail -1); echo "answer: \${IP:-none}"
+echo "== HTTPS through the tunnel"
+curl -sS -m 20 --resolve $FQDN:443:\$IP https://$FQDN/api/whoami || echo "curl failed"
+echo; echo "== Public path (expect 403)"
+curl -sS -m 20 -o /dev/null -w "HTTP %{http_code}\n" https://$FQDN/ || true
+ipsec down azure &gt;/dev/null 2&gt;&amp;1 || true
+REMOTE
+
+echo "Running strongSwan checks on $VM ..."
+az vm run-command invoke -g "$TRG" -n "$VM" --command-id RunShellScript --scripts @"$W/remote.sh" \
+  --query "value[0].message" -o tsv | tee "$W/result.txt"
+echo; echo "Saved to $W/result.txt. When done: ./scripts/06-test-client.sh cleanup"
+</code></pre><h3><code>scripts/99-cleanup.sh</code></h3><pre><code>#!/usr/bin/env bash
+# Deletes everything the lab created in Azure. Intune and Cloud PKI objects are separate.
+set -euo pipefail
+source "$(dirname "$0")/00-env.sh"
+az group delete -n "${RG}-testclient" --yes --no-wait 2&gt;/dev/null || true
+az group delete -n "$RG" --yes --no-wait
+echo "Deletion of $RG (and the optional test client group) started."
+</code></pre><h3><code>app/portal.py</code></h3><pre><code># Contoso Company Portal - a tiny stdlib-only web app for the Cloud PKI VPN lab.
+# It shows how the request reached it: client IP, forwarded headers, host and TLS.
+import html, ipaddress, json, os, socket, datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+POOL = ipaddress.ip_network(os.environ.get("VPN_CLIENT_POOL", "172.16.201.0/24"))
+REGION = os.environ.get("PORTAL_REGION", "indonesiacentral")
+REVISION = os.environ.get("CONTAINER_APP_REVISION", "local")
+REPLICA = socket.gethostname()
+
+def client_view(headers, peer):
+    xff = headers.get("X-Forwarded-For", "")
+    chain = [p.strip() for p in xff.split(",") if p.strip()]
+    first = chain[0] if chain else peer
+    try:
+        ip = ipaddress.ip_address(first)
+        in_pool = ip in POOL
+        private = ip.is_private
+    except ValueError:
+        in_pool, private = False, False
+    xh = {k: v for k, v in headers.items() if k.lower().startswith("x-") and "cookie" not in k.lower()}
+    return {
+        "clientIp": first,
+        "forwardedChain": chain,
+        "inVpnPool": in_pool,
+        "privateSource": private,
+        "host": headers.get("Host", ""),
+        "scheme": headers.get("X-Forwarded-Proto", "http"),
+        "userAgent": headers.get("User-Agent", ""),
+        "region": REGION,
+        "revision": REVISION,
+        "replica": REPLICA,
+        "serverTimeUtc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+        "vpnPool": str(POOL),
+        "xHeaders": xh,
+    }
+
+PAGE = """&lt;!doctype html&gt;&lt;html lang="en"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;
+&lt;meta name="viewport" content="width=device-width,initial-scale=1"&gt;
+&lt;title&gt;Contoso Company Portal&lt;/title&gt;&lt;style&gt;
+:root{--blue:#0078d4;--ink:#1b1b1b;--sub:#616161;--line:#e1e1e1;--ok:#107c10;--warn:#c75000}
+*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:#f5f5f5}
+header{background:linear-gradient(120deg,#0f6cbd,#0078d4 55%,#8661c5);color:#fff;padding:22px 20px 26px}
+header .brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:.2px}
+.logo{display:grid;grid-template-columns:9px 9px;gap:2px}.logo i{width:9px;height:9px;display:block}
+header h1{margin:14px 0 4px;font-size:26px;font-weight:600}header p{margin:0;opacity:.92}
+main{max-width:860px;margin:-14px auto 30px;padding:0 14px}
+.card{background:#fff;border-radius:10px;box-shadow:0 1.6px 3.6px rgba(0,0,0,.13),0 .3px .9px rgba(0,0,0,.11);padding:18px 18px;margin-top:14px}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-weight:600;font-size:14px}
+.ok{background:#dff6dd;color:var(--ok)}.warn{background:#fff4ce;color:var(--warn)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:6px}
+.tile{border:1px solid var(--line);border-radius:8px;padding:12px;background:#fafafa}
+.tile b{display:block;font-size:12px;color:var(--sub);font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+.tile span{font-size:16px;word-break:break-all}
+.apps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.app{border-radius:8px;padding:14px;color:#fff;font-weight:600;min-height:74px}
+table{width:100%;border-collapse:collapse;font-size:13px}td{border-top:1px solid var(--line);padding:6px 4px;vertical-align:top;word-break:break-all}
+td:first-child{color:var(--sub);width:38%}h2{font-size:17px;margin:0 0 10px}
+.path{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
+.path span{background:#eff6fc;border:1px solid #c7e0f4;color:#0f548c;border-radius:6px;padding:4px 8px}
+footer{color:var(--sub);font-size:12px;text-align:center;margin:18px 0 30px}
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;
+&lt;header&gt;&lt;div class="brand"&gt;&lt;span class="logo"&gt;&lt;i style="background:#f25022"&gt;&lt;/i&gt;&lt;i style="background:#7fba00"&gt;&lt;/i&gt;&lt;i style="background:#00a4ef"&gt;&lt;/i&gt;&lt;i style="background:#ffb900"&gt;&lt;/i&gt;&lt;/span&gt;Contoso&lt;/div&gt;
+&lt;h1&gt;Company Portal&lt;/h1&gt;&lt;p&gt;Private application on Azure Container Apps, reachable only through Azure Private Link.&lt;/p&gt;&lt;/header&gt;
+&lt;main&gt;
+&lt;div class="card"&gt;__BADGE__
+&lt;div class="path" style="margin-top:12px"&gt;&lt;span&gt;iPhone&lt;/span&gt;&amp;rarr;&lt;span&gt;IKEv2/IPsec + Cloud PKI certificate&lt;/span&gt;&amp;rarr;&lt;span&gt;Azure VPN Gateway&lt;/span&gt;&amp;rarr;&lt;span&gt;Private Endpoint&lt;/span&gt;&amp;rarr;&lt;span&gt;Container Apps&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;div class="card"&gt;&lt;h2&gt;Your connection&lt;/h2&gt;&lt;div class="grid"&gt;
+&lt;div class="tile"&gt;&lt;b&gt;Client IP seen by the app&lt;/b&gt;&lt;span&gt;__IP__&lt;/span&gt;&lt;/div&gt;
+&lt;div class="tile"&gt;&lt;b&gt;Host&lt;/b&gt;&lt;span&gt;__HOST__&lt;/span&gt;&lt;/div&gt;
+&lt;div class="tile"&gt;&lt;b&gt;Protocol&lt;/b&gt;&lt;span&gt;__SCHEME__&lt;/span&gt;&lt;/div&gt;
+&lt;div class="tile"&gt;&lt;b&gt;Region&lt;/b&gt;&lt;span&gt;__REGION__&lt;/span&gt;&lt;/div&gt;
+&lt;div class="tile"&gt;&lt;b&gt;Replica&lt;/b&gt;&lt;span&gt;__REPLICA__&lt;/span&gt;&lt;/div&gt;
+&lt;div class="tile"&gt;&lt;b&gt;Server time&lt;/b&gt;&lt;span&gt;__TIME__&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;div class="card"&gt;&lt;h2&gt;Employee apps&lt;/h2&gt;&lt;div class="apps"&gt;
+&lt;div class="app" style="background:#0f6cbd"&gt;People &amp;amp; HR&lt;/div&gt;&lt;div class="app" style="background:#107c10"&gt;Payroll&lt;/div&gt;
+&lt;div class="app" style="background:#8661c5"&gt;IT Help desk&lt;/div&gt;&lt;div class="app" style="background:#c75000"&gt;Travel&lt;/div&gt;&lt;/div&gt;
+&lt;p style="color:#616161;font-size:13px;margin:12px 0 0"&gt;Demo content only. No real data.&lt;/p&gt;&lt;/div&gt;
+&lt;div class="card"&gt;&lt;h2&gt;Forwarded headers&lt;/h2&gt;&lt;table&gt;__ROWS__&lt;/table&gt;&lt;/div&gt;
+&lt;footer&gt;Revision __REV__ &amp;middot; VPN client pool __POOL__ &amp;middot; &lt;a href="/api/whoami"&gt;/api/whoami&lt;/a&gt;&lt;/footer&gt;
+&lt;/main&gt;&lt;/body&gt;&lt;/html&gt;"""
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "ContosoPortal/1.0"
+
+    def _send(self, code, body, ctype):
+        data = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path.startswith("/healthz"):
+            return self._send(200, "ok", "text/plain")
+        view = client_view(self.headers, self.client_address[0])
+        if self.path.startswith("/api/whoami"):
+            return self._send(200, json.dumps(view, indent=2), "application/json")
+        if view["inVpnPool"]:
+            badge = '&lt;span class="badge ok"&gt;&amp;#10003; Connected through the Contoso VPN (client IP from the P2S pool)&lt;/span&gt;'
+        elif view["privateSource"]:
+            badge = '&lt;span class="badge ok"&gt;&amp;#10003; Reached over a private network path&lt;/span&gt;'
+        else:
+            badge = '&lt;span class="badge warn"&gt;Source address is not private&lt;/span&gt;'
+        rows = "".join("&lt;tr&gt;&lt;td&gt;%s&lt;/td&gt;&lt;td&gt;%s&lt;/td&gt;&lt;/tr&gt;" % (html.escape(k), html.escape(v)) for k, v in sorted(view["xHeaders"].items()))
+        out = (PAGE.replace("__BADGE__", badge)
+               .replace("__IP__", html.escape(view["clientIp"]))
+               .replace("__HOST__", html.escape(view["host"]))
+               .replace("__SCHEME__", html.escape(view["scheme"]))
+               .replace("__REGION__", html.escape(view["region"]))
+               .replace("__REPLICA__", html.escape(view["replica"]))
+               .replace("__TIME__", html.escape(view["serverTimeUtc"]))
+               .replace("__ROWS__", rows or "&lt;tr&gt;&lt;td colspan=2&gt;none&lt;/td&gt;&lt;/tr&gt;")
+               .replace("__REV__", html.escape(view["revision"]))
+               .replace("__POOL__", html.escape(view["vpnPool"])))
+        return self._send(200, out, "text/html; charset=utf-8")
+
+    def log_message(self, fmt, *args):
+        print("%s %s" % (self.headers.get("X-Forwarded-For", self.client_address[0]), fmt % args), flush=True)
+
+ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+</code></pre></section>
+<section class="chapter" id="refs" data-title="References" hidden><h2 class="ch">References</h2><p class="lead">Numbers in the text link here. Verified on 29 November 2026.</p><ol class="reflist" style="list-style:none;padding:0"><li id="ref-1"><b>[1]</b> <a href="https://learn.microsoft.com/en-us/intune/cloud-pki/" target="_blank" rel="noopener">Overview of Microsoft Cloud PKI for Microsoft Intune</a></li><li id="ref-2"><b>[2]</b> <a href="https://learn.microsoft.com/en-us/intune/cloud-pki/configure-ca" target="_blank" rel="noopener">Configure root and issuing CA for Microsoft Cloud PKI</a></li><li id="ref-3"><b>[3]</b> <a href="https://learn.microsoft.com/en-us/intune/cloud-pki/fundamentals" target="_blank" rel="noopener">Microsoft Cloud PKI fundamentals</a></li><li id="ref-4"><b>[4]</b> <a href="https://learn.microsoft.com/en-us/intune/cloud-pki/deployment-models" target="_blank" rel="noopener">Microsoft Cloud PKI deployment models</a></li><li id="ref-5"><b>[5]</b> <a href="https://learn.microsoft.com/en-us/intune/device-configuration/certificates/remove-profiles" target="_blank" rel="noopener">Remove SCEP and PKCS certificates in Microsoft Intune</a></li><li id="ref-6"><b>[6]</b> <a href="https://learn.microsoft.com/en-us/intune/device-configuration/certificates/scep-profiles" target="_blank" rel="noopener">Create and assign SCEP certificate profiles in Intune</a></li><li id="ref-7"><b>[7]</b> <a href="https://learn.microsoft.com/en-us/intune/device-configuration/certificates/trusted-root-profiles" target="_blank" rel="noopener">Create trusted certificate profiles in Intune</a></li><li id="ref-8"><b>[8]</b> <a href="https://learn.microsoft.com/en-us/intune/device-configuration/templates/ref-vpn-settings-apple" target="_blank" rel="noopener">Add VPN settings to Apple devices in Microsoft Intune (IKEv2 settings)</a></li><li id="ref-9"><b>[9]</b> <a href="https://learn.microsoft.com/en-us/azure/vpn-gateway/point-to-site-about" target="_blank" rel="noopener">About Point-to-Site VPN (protocols, authentication, default IKE/IPsec policies)</a></li><li id="ref-10"><b>[10]</b> <a href="https://learn.microsoft.com/en-us/azure/vpn-gateway/point-to-site-certificate-gateway" target="_blank" rel="noopener">Configure server settings for P2S certificate authentication</a></li><li id="ref-11"><b>[11]</b> <a href="https://learn.microsoft.com/en-us/azure/vpn-gateway/point-to-site-vpn-client-certificate" target="_blank" rel="noopener">Configure a VPN client for P2S certificate authentication</a></li><li id="ref-12"><b>[12]</b> <a href="https://learn.microsoft.com/en-us/azure/vpn-gateway/create-custom-policies-p2s-ps" target="_blank" rel="noopener">Create and set custom IPsec policies for point-to-site</a></li><li id="ref-13"><b>[13]</b> <a href="https://learn.microsoft.com/en-us/powershell/module/az.network/new-azvpnclientipsecparameter" target="_blank" rel="noopener">New-AzVpnClientIpsecParameter (accepted values)</a></li><li id="ref-14"><b>[14]</b> <a href="https://learn.microsoft.com/en-us/azure/vpn-gateway/gateway-sku-consolidation" target="_blank" rel="noopener">VPN Gateway SKU consolidation and migration (AZ SKUs)</a></li><li id="ref-15"><b>[15]</b> <a href="https://learn.microsoft.com/en-us/azure/vpn-gateway/vpn-gateway-p2s-advertise-custom-routes" target="_blank" rel="noopener">Advertise custom routes for P2S VPN clients (forced tunneling)</a></li><li id="ref-16"><b>[16]</b> <a href="https://learn.microsoft.com/en-us/azure/container-apps/how-to-use-private-endpoint" target="_blank" rel="noopener">Use a private endpoint with an Azure Container Apps environment</a></li><li id="ref-17"><b>[17]</b> <a href="https://learn.microsoft.com/en-us/azure/container-apps/private-endpoints-with-dns" target="_blank" rel="noopener">Private endpoints and DNS for virtual networks in Azure Container Apps</a></li><li id="ref-18"><b>[18]</b> <a href="https://learn.microsoft.com/en-us/azure/container-apps/custom-domains-certificates" target="_blank" rel="noopener">Custom domain names and bring-your-own certificates in Azure Container Apps</a></li><li id="ref-19"><b>[19]</b> <a href="https://learn.microsoft.com/en-us/azure/container-apps/custom-domains-managed-certificates" target="_blank" rel="noopener">Custom domain names and free managed certificates in Azure Container Apps</a></li><li id="ref-20"><b>[20]</b> <a href="https://learn.microsoft.com/en-us/azure/dns/private-resolver-endpoints-rulesets" target="_blank" rel="noopener">Azure DNS Private Resolver endpoints and rulesets</a></li><li id="ref-21"><b>[21]</b> <a href="https://learn.microsoft.com/en-us/azure/dns/dns-private-resolver-overview" target="_blank" rel="noopener">What is Azure DNS Private Resolver?</a></li><li id="ref-22"><b>[22]</b> <a href="https://learn.microsoft.com/en-us/azure/templates/microsoft.app/managedenvironments" target="_blank" rel="noopener">Microsoft.App/managedEnvironments template reference</a></li><li id="ref-23"><b>[23]</b> <a href="https://developers.cloudflare.com/dns/proxy-status/" target="_blank" rel="noopener">Cloudflare: Proxy status</a></li><li id="ref-24"><b>[24]</b> <a href="https://developers.cloudflare.com/dns/proxy-status/limitations/" target="_blank" rel="noopener">Cloudflare: Proxying limitations (ports and protocols)</a></li><li id="ref-25"><b>[25]</b> <a href="https://docs.strongswan.org/docs/latest/interop/ios.html" target="_blank" rel="noopener">strongSwan docs: iOS and macOS interoperability (split DNS, SAN rules)</a></li><li id="ref-26"><b>[26]</b> <a href="https://developer.apple.com/documentation/devicemanagement/networkvpnipsecdnsobject" target="_blank" rel="noopener">Apple: VPN DNS dictionary (SupplementalMatchDomains)</a></li><li id="ref-27"><b>[27]</b> <a href="https://www.rfc-editor.org/info/rfc8598/" target="_blank" rel="noopener">RFC 8598: Split DNS Configuration for IKEv2</a></li><li id="ref-28"><b>[28]</b> <a href="https://learn.microsoft.com/en-us/answers/questions/1042859/intune-ikev2-vpn-configuration-for-ios-device" target="_blank" rel="noopener">Microsoft Q&amp;A: Intune IKEv2 VPN configuration for iOS (machine vs EAP-TLS behaviour)</a></li><li id="ref-29"><b>[29]</b> <a href="https://aka.ms/azservice" target="_blank" rel="noopener">Azure Service Availability dashboard (aka.ms/azservice)</a></li></ol></section></main>
+<div class="lightbox"><img alt=""><p></p></div>
+<script type="application/json" id="dg-solution">{"id": "solution", "title": "Solution architecture", "w": 1200, "h": 720, "groups": [{"id": "g-ms", "x": 20, "y": 20, "w": 600, "h": 190, "style": "ms", "label": "Microsoft cloud · Intune + Cloud PKI (management plane)", "icon": "intune"}, {"id": "g-net", "x": 20, "y": 240, "w": 240, "h": 460, "style": "net", "label": "Internet / mobile network"}, {"id": "g-az", "x": 280, "y": 240, "w": 900, "h": 460, "style": "azure", "label": "Azure · Indonesia Central · rg-contoso-cpki-vpn", "icon": "rg"}, {"id": "g-vnet", "x": 300, "y": 285, "w": 600, "h": 400, "style": "vnet", "label": "vnet-contoso-hub · 10.70.0.0/16", "sub": "DNS servers = 10.70.1.4 (pushed to VPN clients)", "icon": "vnet"}, {"id": "g-gw", "x": 315, "y": 345, "w": 170, "h": 150, "style": "subnet", "label": "GatewaySubnet /27"}, {"id": "g-dns", "x": 497, "y": 345, "w": 170, "h": 150, "style": "subnet", "label": "snet-dns-inbound /28"}, {"id": "g-pe", "x": 679, "y": 345, "w": 206, "h": 150, "style": "subnet", "label": "snet-private-endpoints /24"}, {"id": "g-cae", "x": 920, "y": 285, "w": 245, "h": 215, "style": "plain", "label": "cae-contoso-portal", "sub": "public network access: Disabled", "icon": "cae"}], "nodes": [{"id": "admin", "x": 86, "y": 120, "icon": "users", "label": "Intune admin", "sub": "bibrani@contoso.day", "w": 124}, {"id": "intune", "x": 295, "y": 120, "icon": "intune", "label": "Microsoft Intune", "sub": "trusted CA · SCEP · VPN", "w": 140}, {"id": "cpki", "x": 500, "y": 120, "icon": "cert", "label": "Cloud PKI", "sub": "Root + Issuing CA · SCEP RA", "w": 160}, {"id": "iphone", "x": 140, "y": 420, "icon": "apple", "label": "iPhone", "sub": "Cloud PKI client cert"}, {"id": "cf", "x": 140, "y": 610, "icon": "dnszone", "label": "Cloudflare DNS", "sub": "contoso.day · DNS only"}, {"id": "vgw", "x": 400, "y": 425, "icon": "vgw", "label": "VPN gateway", "sub": "P2S IKEv2 · VpnGw1AZ"}, {"id": "resolver", "x": 582, "y": 425, "icon": "dnsresolver", "label": "DNS Private\nResolver", "sub": "inbound 10.70.1.4"}, {"id": "pe", "x": 782, "y": 425, "icon": "pe", "label": "Private endpoint", "sub": "10.70.2.x · NSG"}, {"id": "zone", "x": 582, "y": 615, "icon": "dnszone", "label": "Private DNS zone", "sub": "privatelink.<region>.azurecontainerapps.io", "w": 250}, {"id": "app", "x": 1042, "y": 410, "icon": "containerapp", "label": "Container App", "sub": "Contoso portal"}, {"id": "law", "x": 1042, "y": 615, "icon": "law", "label": "Log Analytics", "sub": "P2S / IKE / app logs"}], "edges": [{"id": "e1", "from": "admin", "to": "intune", "label": "create CAs\n+ profiles"}, {"id": "e2", "from": "intune", "to": "cpki", "label": "SCEP RA", "both": true}, {"id": "e3", "from": "intune", "to": "iphone", "via": [[290, 225], [140, 225]], "label": "① profiles + SCEP certificate", "lpos": [215, 218]}, {"id": "e4", "from": "iphone", "to": "cf", "label": "② DNS: vpn.contoso.day", "lpos": [140, 520]}, {"id": "e5", "from": "iphone", "to": "vgw", "label": "③ IKEv2/IPsec\nUDP 500/4500", "lpos": [262, 395]}, {"id": "e6", "from": "vgw", "to": "resolver", "label": "④ DNS", "lpos": [491, 410]}, {"id": "e7", "from": "resolver", "to": "zone", "label": "private zone", "lpos": [582, 535]}, {"id": "e8", "from": "vgw", "to": "pe", "via": [[400, 525], [782, 525]], "label": "⑤ HTTPS 443", "lpos": [700, 518]}, {"id": "e9", "from": "pe", "to": "app", "label": "Private Link", "lpos": [905, 395]}, {"id": "e10", "from": "app", "to": "law", "label": "logs", "lpos": [1042, 530]}], "steps": [{"t": "The moving parts", "c": "An Intune-managed iPhone gets a <b>Cloud PKI</b> client certificate, builds an <b>IKEv2/IPsec</b> tunnel to an <b>Azure VPN gateway</b>, and opens a portal that lives behind a <b>private endpoint</b>.", "show": ["g-ms", "g-net", "g-az", "g-vnet", "g-gw", "g-dns", "g-pe", "g-cae", "admin", "intune", "cpki", "iphone", "cf", "vgw", "resolver", "pe", "zone", "app", "law", "e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10"]}, {"t": "Identity first: Cloud PKI", "c": "The admin creates a root and an issuing CA in Intune. Intune pushes the trusted CA, SCEP and VPN profiles; the iPhone creates its own key pair and Cloud PKI signs the request.", "hot": ["admin", "intune", "cpki", "iphone", "e1", "e2", "e3"], "flow": ["e1", "e2", "e3"], "tag": "SCEP", "focus": true}, {"t": "Find the gateway", "c": "The VPN profile points at <code>vpn.contoso.day</code>. Cloudflare answers with a <b>DNS-only</b> CNAME to the gateway name, so UDP 500/4500 goes straight to Azure.", "hot": ["iphone", "cf", "e4"], "flow": ["e4"], "tag": "DNS", "focus": true}, {"t": "Mutual certificate authentication", "c": "IKE_AUTH: the iPhone proves itself with the Cloud PKI certificate; the gateway proves itself with its Microsoft-managed certificate for <code>azuregateway-…vpn.azure.com</code>. Only then is an IP from <code>172.16.201.0/24</code> handed out.", "hot": ["iphone", "vgw", "e5"], "flow": ["e5"], "tag": "IKE_AUTH", "focus": true}, {"t": "Private name resolution", "c": "The VNet DNS server (resolver inbound endpoint <code>10.70.1.4</code>) is pushed to VPN clients. It answers from the private DNS zone linked to the VNet.", "hot": ["vgw", "resolver", "zone", "e6", "e7"], "flow": ["e6", "e7"], "tag": "DNS", "focus": true}, {"t": "Private Link to the portal", "c": "HTTPS goes through the tunnel to the private endpoint (NSG allows only the VPN pool and the VNet) and Private Link delivers it to the Container Apps environment.", "hot": ["iphone", "vgw", "pe", "app", "e5", "e8", "e9"], "flow": ["e5", "e8", "e9"], "tag": "HTTPS", "focus": true}, {"t": "Closed to the internet", "c": "The environment has <b>public network access disabled</b>. The same URL from the internet returns a 403 page; only the private endpoint path works.", "hot": ["g-cae", "app", "pe"], "focus": true}, {"t": "Observe", "c": "Gateway P2S/IKE diagnostics and app logs land in Log Analytics, so connects, failures and requests can be queried.", "hot": ["law", "app", "vgw", "e10"], "flow": ["e10"], "tag": "logs", "focus": true}]}</script>
+<script type="application/json" id="dg-pki">{"id": "pki", "title": "Chain of trust", "w": 1100, "h": 520, "groups": [{"id": "g-ca", "x": 40, "y": 20, "w": 300, "h": 480, "style": "ms", "label": "Certification authorities"}, {"id": "g-rp", "x": 700, "y": 20, "w": 370, "h": 480, "style": "azure", "label": "Relying party"}], "nodes": [{"id": "root", "x": 190, "y": 110, "icon": "cert", "label": "Root CA", "sub": "self-signed · trust anchor", "w": 160}, {"id": "issuing", "x": 190, "y": 265, "icon": "cert", "label": "Issuing CA", "sub": "signed by the root"}, {"id": "leaf", "x": 190, "y": 420, "icon": "cert", "label": "Leaf certificate", "sub": "CN=user · Client Authentication", "w": 185}, {"id": "keys", "x": 520, "y": 265, "icon": "keys", "label": "Key pair", "sub": "private key stays on device", "w": 160}, {"id": "device", "x": 520, "y": 420, "icon": "apple", "label": "iPhone", "sub": "holds leaf + private key", "w": 150}, {"id": "rp", "x": 885, "y": 265, "icon": "vgw", "label": "VPN gateway", "sub": "trusts Root + Issuing", "w": 150}, {"id": "crl", "x": 885, "y": 420, "icon": "dnszone", "label": "CRL / AIA", "sub": "revocation · issuer lookup", "w": 160}], "edges": [{"id": "p1", "from": "keys", "to": "issuing", "label": "CSR: public key + identity"}, {"id": "p2", "from": "issuing", "to": "leaf", "label": "signs"}, {"id": "p3", "from": "root", "to": "issuing", "label": "signs"}, {"id": "p4", "from": "leaf", "to": "device", "label": "installed"}, {"id": "p5", "from": "device", "to": "rp", "via": [[700, 420], [760, 300]], "label": "presents leaf + proves key", "lpos": [735, 362]}, {"id": "p6", "from": "rp", "to": "root", "via": [[885, 120], [320, 112]], "label": "builds chain to a trusted root", "lpos": [600, 104]}, {"id": "p7", "from": "rp", "to": "crl", "label": "is it revoked?"}], "steps": [{"t": "A key pair", "c": "Everything starts with a key pair. The <b>private key</b> signs and must stay secret; the <b>public key</b> can be shared.", "show": ["g-ca", "g-rp", "keys", "device"], "hot": ["keys"]}, {"t": "A certificate binds key to identity", "c": "The device sends a certificate signing request (CSR). The issuing CA checks it and signs a <b>leaf certificate</b>: identity + public key + validity + usage (EKU), sealed with the CA signature.", "show": ["issuing", "leaf", "p1", "p2", "p4"], "hot": ["keys", "issuing", "leaf", "p1", "p2"], "flow": ["p1", "p2", "p4"], "tag": "CSR"}, {"t": "Chain of trust", "c": "The issuing CA is itself signed by the <b>root CA</b>. Trust flows down: if you trust the root, you can verify anything it (indirectly) signed.", "show": ["root", "p3"], "hot": ["root", "issuing", "leaf", "p3", "p2"], "flow": ["p3", "p2"], "tag": "signature"}, {"t": "Relying party validates", "c": "The VPN gateway receives the leaf, checks the signature chain up to a CA it trusts, the validity dates and the Client Authentication EKU, and that the device owns the private key.", "show": ["rp", "p5", "p6"], "hot": ["device", "rp", "root", "p5", "p6"], "flow": ["p5", "p6"], "tag": "cert"}, {"t": "Revocation and issuer lookup", "c": "CAs publish a <b>CRL</b> (who is revoked) and <b>AIA</b> (where to download the issuer certificate). Relying parties that check revocation read them over HTTP.", "show": ["crl", "p7"], "hot": ["rp", "crl", "p7"], "flow": ["p7"], "tag": "CRL"}]}</script>
+<script type="application/json" id="dg-cloudpki">{"id": "cloudpki", "title": "Cloud PKI architecture (A1-A5)", "w": 1160, "h": 560, "groups": [{"id": "g-b", "x": 400, "y": 20, "w": 740, "h": 330, "style": "ms", "label": "B · Microsoft Cloud PKI services (hosted by Intune)"}, {"id": "g-dev", "x": 20, "y": 380, "w": 520, "h": 160, "style": "dev", "label": "Intune-managed devices"}, {"id": "g-rps", "x": 600, "y": 380, "w": 540, "h": 160, "style": "azure", "label": "Relying parties"}], "nodes": [{"id": "admin", "x": 80, "y": 110, "icon": "users", "label": "Intune admin", "sub": "Intune Administrator role", "w": 150}, {"id": "intune", "x": 290, "y": 110, "icon": "intune", "label": "A · Intune", "sub": "profiles & policy"}, {"id": "b1", "x": 530, "y": 110, "icon": "cert", "label": "B1 · Cloud PKI", "sub": "root + issuing CA"}, {"id": "hsm", "x": 530, "y": 270, "icon": "keyvault", "label": "Managed HSM", "sub": "CA keys (licensed)"}, {"id": "b2", "x": 760, "y": 110, "icon": "intune", "label": "B2 · SCEP service", "sub": "SCEP URI (RA)"}, {"id": "b3", "x": 990, "y": 110, "icon": "conditional", "label": "B3 · Validation", "sub": "CSR vs challenge"}, {"id": "cdp", "x": 880, "y": 270, "icon": "dnszone", "label": "CRL + AIA", "sub": "hosted per CA"}, {"id": "dev", "x": 270, "y": 460, "icon": "apple", "label": "iPhone", "sub": "key pair created on device", "w": 160}, {"id": "rp", "x": 870, "y": 460, "icon": "vgw", "label": "Azure VPN gateway", "sub": "trusts Cloud PKI CAs", "w": 160}], "edges": [{"id": "c0", "from": "admin", "to": "intune", "label": "sets up"}, {"id": "c00", "from": "intune", "to": "b1", "label": "CA objects"}, {"id": "ck", "from": "b1", "to": "hsm", "label": "sign with"}, {"id": "a1", "from": "intune", "to": "dev", "label": "A1 trusted + SCEP profile"}, {"id": "a2", "from": "dev", "to": "b2", "via": [[420, 460], [760, 330]], "label": "A2 CSR + SCEP challenge", "lpos": [560, 372]}, {"id": "a3", "from": "b2", "to": "b3", "label": "A3 validate"}, {"id": "a4", "from": "b3", "to": "b1", "via": [[990, 40], [530, 40]], "label": "A4 sign the CSR", "lpos": [760, 34]}, {"id": "a5", "from": "b1", "to": "dev", "via": [[400, 200], [330, 410]], "label": "A5 certificate", "lpos": [355, 300]}, {"id": "r1", "from": "dev", "to": "rp", "via": [[560, 500], [790, 500]], "label": "client cert in IKE_AUTH", "lpos": [670, 492]}, {"id": "r2", "from": "rp", "to": "cdp", "label": "CRL / AIA"}], "steps": [{"t": "Components", "c": "<b>A</b> Intune, <b>B1</b> the Cloud PKI service (root and issuing CAs), <b>B2</b> the SCEP service and <b>B3</b> the SCEP validation service. B2 + B3 form the registration authority that replaces NDES and the certificate connector.", "show": ["g-b", "g-dev", "g-rps", "admin", "intune", "b1", "hsm", "b2", "b3", "cdp", "dev", "rp"]}, {"t": "Admin setup", "c": "Create the root and issuing CA, then the trusted certificate profiles and the SCEP profile. Licensed CA keys live in Azure Managed HSM (no Azure subscription needed).", "show": ["c0", "c00", "ck"], "hot": ["admin", "intune", "b1", "hsm", "c0", "c00", "ck"], "flow": ["c0", "c00", "ck"], "tag": "setup", "focus": true}, {"t": "A1 · Check-in", "c": "The device checks in with Intune and receives the trusted certificate and SCEP profiles.", "show": ["a1"], "hot": ["intune", "dev", "a1"], "flow": ["a1"], "tag": "A1", "focus": true}, {"t": "A2 · Request", "c": "The device creates the key pair and a CSR. The private key is created on the device and never leaves it. CSR + SCEP challenge go to the SCEP URI.", "show": ["a2"], "hot": ["dev", "b2", "a2"], "flow": ["a2"], "tag": "A2", "focus": true}, {"t": "A3 · Validate", "c": "The validation service checks that the request comes from an enrolled, managed device, that the challenge is untampered and matches the profile. Any failure rejects the request.", "show": ["a3"], "hot": ["b2", "b3", "a3"], "flow": ["a3"], "tag": "A3", "focus": true}, {"t": "A4 · Sign", "c": "The registration authority asks the issuing CA to sign the CSR.", "show": ["a4"], "hot": ["b3", "b1", "hsm", "a4"], "flow": ["a4"], "tag": "A4", "focus": true}, {"t": "A5 · Deliver", "c": "The signed certificate is delivered to the device and appears in the management profile.", "show": ["a5"], "hot": ["b1", "dev", "a5"], "flow": ["a5"], "tag": "A5", "focus": true}, {"t": "Use it at a relying party", "c": "The Azure VPN gateway trusts the uploaded Cloud PKI root and issuing CA and accepts the device certificate. Intune hosts the CRL and AIA for each CA.", "show": ["r1", "r2"], "hot": ["dev", "rp", "cdp", "r1", "r2"], "flow": ["r1", "r2"], "tag": "cert", "focus": true}]}</script>
+<script type="application/json" id="dg-ike">{"id": "ike", "title": "IKEv2 with certificates", "w": 1100, "h": 640, "nodes": [{"id": "l1", "x": 190, "y": 50, "kind": "lane", "laneEnd": 520, "icon": "apple", "label": "iPhone", "w": 150, "h": 80}, {"id": "l2", "x": 910, "y": 50, "kind": "lane", "laneEnd": 520, "icon": "vgw", "label": "Azure VPN gateway", "w": 170, "h": 80}, {"id": "n1", "x": 190, "y": 585, "label": "iPhone checks", "sub": "gateway cert chains to a trusted root · SAN = Remote ID", "w": 340, "h": 60, "fill": "#eff6fc", "stroke": "#0078d4"}, {"id": "n2", "x": 910, "y": 585, "label": "Gateway checks", "sub": "client cert chains to uploaded Cloud PKI CA · EKU · not revoked", "w": 360, "h": 60, "fill": "#eff6fc", "stroke": "#0078d4"}], "edges": [{"id": "m1", "pts": [[190, 140], [905, 140]], "label": "IKE_SA_INIT · proposals AES256 / SHA384 / ECP384, KE, nonce", "lpos": [548, 131]}, {"id": "m2", "pts": [[910, 200], [195, 200]], "label": "IKE_SA_INIT · selected proposal, KE, nonce → shared keys", "lpos": [548, 191]}, {"id": "m3", "pts": [[190, 275], [905, 275]], "label": "IKE_AUTH (encrypted) · IDi, CERT = Cloud PKI leaf, AUTH, CP request, TSi/TSr", "lpos": [548, 266]}, {"id": "m4", "pts": [[910, 350], [195, 350]], "label": "IKE_AUTH · IDr = azuregateway-…vpn.azure.com, CERT (Microsoft-managed), AUTH", "lpos": [548, 341]}, {"id": "m5", "pts": [[910, 410], [195, 410]], "label": "CP reply · IP 172.16.201.x, DNS 10.70.1.4 · TS = 10.70.0.0/16", "lpos": [548, 401]}, {"id": "m6", "pts": [[190, 475], [905, 475]], "label": "ESP (Child SA AES256 / SHA256, PFS ECP384 on rekey) · traffic to the VNet", "lpos": [548, 466], "both": true}], "steps": [{"t": "Two peers", "c": "IKEv2 runs over UDP 500, then 4500 when NAT is detected (always the case on mobile networks).", "show": ["l1", "l2"]}, {"t": "Agree on crypto", "c": "IKE_SA_INIT negotiates algorithms and a Diffie-Hellman exchange. The Intune profile and the gateway policy must share one proposal: here AES-256, SHA2-384, DH group 20 (ECP384).", "show": ["m1", "m2"], "hot": ["m1", "m2"], "flow": ["m1", "m2"], "tag": "SA_INIT"}, {"t": "Client proves identity", "c": "Inside the encrypted channel the iPhone sends its Cloud PKI certificate and signs the exchange with the private key that never left the device.", "show": ["m3", "n2"], "hot": ["m3", "n2"], "flow": ["m3"], "tag": "CERT"}, {"t": "Gateway proves identity", "c": "The gateway answers with its own certificate. Its name must equal the <b>Remote identifier</b> in the profile — keep <code>azuregateway-…vpn.azure.com</code> even if you dial <code>vpn.contoso.day</code>.", "show": ["m4", "n1"], "hot": ["m4", "n1"], "flow": ["m4"], "tag": "CERT"}, {"t": "Configuration", "c": "The gateway assigns an address from the P2S pool, sends the VNet DNS server and the routes (traffic selectors) for the VNet.", "show": ["m5"], "hot": ["m5"], "flow": ["m5"], "tag": "CP"}, {"t": "Encrypted traffic", "c": "ESP carries only traffic for the VNet (split tunnel). Internet traffic keeps using the phone's normal connection.", "show": ["m6"], "hot": ["m6"], "flow": ["m6"], "tag": "ESP"}]}</script>
+<script type="application/json" id="dg-dns">{"id": "dns", "title": "Name resolution options", "w": 1100, "h": 470, "groups": [{"id": "g-pub", "x": 20, "y": 20, "w": 330, "h": 430, "style": "net", "label": "Public DNS"}, {"id": "g-az", "x": 600, "y": 20, "w": 480, "h": 430, "style": "azure", "label": "Azure VNet (via tunnel)"}], "nodes": [{"id": "phone", "x": 470, "y": 235, "icon": "apple", "label": "iPhone", "sub": "split tunnel"}, {"id": "cf", "x": 185, "y": 120, "icon": "dnszone", "label": "Cloudflare", "sub": "portal.contoso.day A 10.70.2.x", "w": 200}, {"id": "azpub", "x": 185, "y": 350, "icon": "dnszone", "label": "Public DNS for", "sub": "*.azurecontainerapps.io → public IP", "w": 210}, {"id": "res", "x": 760, "y": 120, "icon": "dnsresolver", "label": "Resolver 10.70.1.4", "sub": "pushed by the gateway", "w": 170}, {"id": "zone", "x": 760, "y": 350, "icon": "dnszone", "label": "Private DNS zone", "sub": "→ private endpoint IP", "w": 170}, {"id": "pe", "x": 975, "y": 235, "icon": "pe", "label": "Private endpoint", "sub": "10.70.2.x"}], "edges": [{"id": "d1", "from": "phone", "to": "res", "label": "VPN DNS"}, {"id": "d2", "from": "res", "to": "zone", "label": "private zone"}, {"id": "d3", "from": "phone", "to": "azpub", "label": "default FQDN"}, {"id": "d4", "from": "phone", "to": "cf", "label": "portal.contoso.day"}, {"id": "d5", "from": "zone", "to": "pe", "label": "A record"}, {"id": "d6", "from": "cf", "to": "pe", "via": [[560, 40], [975, 40]], "label": "answer is a private IP → only reachable via tunnel", "lpos": [770, 34]}], "steps": [{"t": "Two resolvers", "c": "A VPN client can ask the tunnel DNS server (resolver inbound endpoint) or its normal network DNS. Which one an app uses depends on the OS.", "show": ["g-pub", "g-az", "phone", "cf", "azpub", "res", "zone", "pe"]}, {"t": "Private zone via the tunnel", "c": "Clients that use the VPN DNS (Windows native IKEv2, or iOS in full-tunnel mode) resolve the Container Apps name from the private DNS zone to the private endpoint IP.", "show": ["d1", "d2", "d5"], "hot": ["d1", "d2", "d5", "res", "zone", "pe"], "flow": ["d1", "d2", "d5"], "tag": "query"}, {"t": "iPhone split tunnel", "c": "With split tunnel, iOS sends queries to the tunnel DNS only for domains the server lists in INTERNAL_DNS_DOMAIN (RFC 8598). Learn doesn't document that Azure sends it, so the default <code>*.azurecontainerapps.io</code> name resolves publicly and hits the blocked public endpoint.", "show": ["d3"], "hot": ["d3", "azpub"], "flow": ["d3"], "tag": "query"}, {"t": "This lab: a custom name", "c": "Publish <code>portal.contoso.day</code> in Cloudflare as a DNS-only A record that points to the private endpoint IP. Any resolver returns the private IP, and only the tunnel can reach it.", "show": ["d4", "d6"], "hot": ["d4", "d6", "cf", "pe"], "flow": ["d4", "d6"], "tag": "A 10.70.2.x"}]}</script>
+<script type="application/json" id="dg-pkiarch">{"id": "pkiarch", "title": "The parts of a PKI", "w": 1160, "h": 600, "groups": [{"id": "ga-ca", "x": 30, "y": 30, "w": 290, "h": 540, "style": "ms", "label": "Certification authorities (CA)", "sub": "sign certificates"}, {"id": "ga-ra", "x": 360, "y": 30, "w": 330, "h": 230, "style": "azure", "label": "Registration authority (RA)", "sub": "checks who is asking"}, {"id": "ga-pub", "x": 360, "y": 290, "w": 330, "h": 280, "style": "plain", "label": "Publication", "sub": "URLs written into every certificate"}, {"id": "ga-sub", "x": 730, "y": 30, "w": 400, "h": 250, "style": "dev", "label": "Subscribers (end entities)", "sub": "hold a key pair + a certificate"}, {"id": "ga-rp", "x": 730, "y": 320, "w": 400, "h": 250, "style": "net", "label": "Relying parties", "sub": "trust the root, verify every certificate"}], "nodes": [{"id": "a-root", "x": 175, "y": 165, "icon": "cert", "label": "Root CA", "sub": "self-signed · trust anchor · offline", "w": 210}, {"id": "a-iss", "x": 175, "y": 430, "icon": "cert", "label": "Issuing CA", "sub": "signs end-entity certificates", "w": 210}, {"id": "a-ra", "x": 525, "y": 160, "icon": "conditional", "label": "Enrollment service", "sub": "SCEP · EST · web enrollment", "w": 200}, {"id": "a-crl", "x": 525, "y": 392, "icon": "browser", "label": "CRL", "sub": "serial numbers of revoked certs", "w": 200}, {"id": "a-aia", "x": 525, "y": 505, "icon": "browser", "label": "AIA", "sub": "where to download the issuer cert", "w": 200}, {"id": "a-dev", "x": 845, "y": 170, "icon": "apple", "label": "iPhone", "sub": "private key never leaves it", "w": 190}, {"id": "a-lap", "x": 1035, "y": 170, "icon": "devices", "label": "PCs and servers", "sub": "same pattern", "w": 150}, {"id": "a-vpn", "x": 845, "y": 460, "icon": "vgw", "label": "VPN gateway", "sub": "certificate authentication", "w": 190}, {"id": "a-web", "x": 1035, "y": 460, "icon": "globe", "label": "Wi-Fi, web apps", "sub": "other relying parties", "w": 150}], "edges": [{"id": "k1", "from": "a-root", "to": "a-iss", "label": "signs the CA certificate"}, {"id": "k2", "from": "a-dev", "to": "a-ra", "label": "① CSR: public key\n+ identity"}, {"id": "k3", "from": "a-ra", "to": "a-iss", "label": "② request approved"}, {"id": "k4", "from": "a-iss", "to": "a-dev", "label": "③ signed certificate"}, {"id": "k5", "from": "a-dev", "to": "a-vpn", "label": "④ certificate + signature"}, {"id": "k6", "from": "a-vpn", "to": "a-crl", "label": "⑤ revoked? (CRL)"}, {"id": "k7", "from": "a-vpn", "to": "a-aia", "label": "issuer? (AIA)"}, {"id": "k8", "from": "a-iss", "to": "a-crl", "label": "publishes"}], "steps": [{"t": "A PKI in one picture", "c": "Four roles: <b>certification authorities</b> sign, a <b>registration authority</b> checks who is asking, <b>subscribers</b> hold a key pair and a certificate, and <b>relying parties</b> verify it. Revocation lists and issuer certificates are <b>published</b> at URLs written into each certificate.", "show": ["ga-ca", "ga-ra", "ga-pub", "ga-sub", "ga-rp", "a-root", "a-iss", "a-ra", "a-crl", "a-aia", "a-dev", "a-lap", "a-vpn", "a-web", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8"]}, {"t": "Trust starts at the root", "c": "The root CA signs its own certificate and is usually kept offline. It signs the issuing CA. A relying party that trusts the root accepts what this chain signs, so the root certificate is what you hand out as <i>trusted</i>.", "hot": ["a-root", "a-iss", "k1"], "focus": true}, {"t": "Ask for a certificate", "c": "The device creates a key pair and sends a certificate signing request (CSR): its public key plus the identity it claims. The private key stays on the device.", "hot": ["a-dev", "a-ra", "k2"], "flow": ["k2"], "tag": "CSR", "focus": true}, {"t": "Check, then sign", "c": "The registration authority verifies the request (with SCEP, a one-time challenge). The issuing CA signs a certificate: subject, public key, validity dates, allowed use (EKU) and the URLs of its CRL and AIA.", "hot": ["a-ra", "a-iss", "a-dev", "k3", "k4"], "flow": ["k3", "k4"], "tag": "cert", "focus": true}, {"t": "Use it", "c": "The device presents its certificate and signs a fresh challenge with its private key. A copied certificate is useless without the key: the signature is the proof.", "hot": ["a-dev", "a-vpn", "k5"], "flow": ["k5"], "tag": "proof", "focus": true}, {"t": "Verify", "c": "The relying party builds the chain up to a root it trusts, checks dates and EKU, and can ask the issuing CA's CRL whether the certificate was revoked. AIA tells it where to fetch a missing issuer certificate.", "hot": ["a-vpn", "a-crl", "a-aia", "a-iss", "k6", "k7", "k8"], "flow": ["k6"], "tag": "CRL", "focus": true}]}</script>
+<script type="application/json" id="dg-cpkiarch">{"id": "cpkiarch", "title": "Classic PKI vs Microsoft Cloud PKI", "w": 1160, "h": 690, "groups": [{"id": "gc-classic", "x": 30, "y": 30, "w": 380, "h": 640, "style": "plain", "label": "Classic PKI: you build and run it", "sub": "servers, HSM, web servers, connector"}, {"id": "gc-cloud", "x": 750, "y": 30, "w": 380, "h": 640, "style": "ms", "label": "Microsoft Cloud PKI: a service in Intune", "sub": "Microsoft runs the building blocks", "icon": "intune"}], "nodes": [{"id": "c-ca", "x": 220, "y": 140, "icon": "serverfarm", "label": "Root + issuing CA servers", "sub": "AD CS · offline root · templates", "w": 300}, {"id": "c-hsm", "x": 220, "y": 250, "icon": "keys", "label": "Key protection", "sub": "an HSM you buy, back up and secure", "w": 300}, {"id": "c-ra", "x": 220, "y": 360, "icon": "vm", "label": "NDES + Certificate Connector", "sub": "plus a published SCEP URL", "w": 300}, {"id": "c-pub", "x": 220, "y": 470, "icon": "browser", "label": "CRL / AIA web servers", "sub": "highly available, reachable by relying parties", "w": 300}, {"id": "c-ops", "x": 220, "y": 580, "icon": "monitor", "label": "Operations", "sub": "patching, backups, CA renewals, monitoring", "w": 300}, {"id": "r-ca", "x": 940, "y": 140, "icon": "cert", "label": "Root CA + issuing CA", "sub": "created in the Intune admin center", "w": 300}, {"id": "r-hsm", "x": 940, "y": 250, "icon": "keyvault", "label": "Azure Managed HSM", "sub": "CA keys of licensed tenants", "w": 300}, {"id": "r-ra", "x": 940, "y": 360, "icon": "intune", "label": "Cloud PKI SCEP service", "sub": "registration authority, validates with Intune", "w": 300}, {"id": "r-pub", "x": 940, "y": 470, "icon": "globe", "label": "Hosted CRL + AIA", "sub": "per CA · CRL valid 7 days", "w": 300}, {"id": "r-ops", "x": 940, "y": 580, "icon": "devices", "label": "Issue · renew · revoke", "sub": "driven by Intune profiles and device actions", "w": 300}], "edges": [{"id": "m1", "from": "c-ca", "to": "r-ca", "label": "CA hierarchy"}, {"id": "m2", "from": "c-hsm", "to": "r-hsm", "label": "CA private keys"}, {"id": "m3", "from": "c-ra", "to": "r-ra", "label": "Registration authority"}, {"id": "m4", "from": "c-pub", "to": "r-pub", "label": "Revocation + issuer lookup"}, {"id": "m5", "from": "c-ops", "to": "r-ops", "label": "Certificate lifecycle"}], "steps": [{"t": "Same building blocks, different owner", "c": "Both columns are a complete PKI. On the left you build and operate every server; on the right Microsoft runs the same building blocks as a cloud service inside Intune, with no on-premises servers, connectors or hardware.", "show": ["gc-classic", "gc-cloud", "c-ca", "c-hsm", "c-ra", "c-pub", "c-ops", "r-ca", "r-hsm", "r-ra", "r-pub", "r-ops", "m1", "m2", "m3", "m4", "m5"]}, {"t": "CA hierarchy", "c": "Instead of installing CA servers, you create a root and an issuing CA in the Intune admin center: name, key size, validity and EKUs. A tenant can have up to three CAs, and CA properties can't be edited later.", "hot": ["c-ca", "r-ca", "m1"], "flow": ["m1"], "focus": true}, {"t": "CA private keys", "c": "For licensed tenants the CA keys live in Azure Managed HSM. CAs created during a trial keep software-backed keys, even after the licence is bought.", "hot": ["c-hsm", "r-hsm", "m2"], "flow": ["m2"], "focus": true}, {"t": "Registration authority", "c": "NDES and the Intune Certificate Connector disappear. Each issuing CA has a SCEP URI; the Cloud PKI SCEP service checks each request with Intune (managed device, untampered challenge, values that match the profile) before the CA signs.", "hot": ["c-ra", "r-ra", "m3"], "flow": ["m3"], "focus": true}, {"t": "Revocation and issuer lookup", "c": "CRL and AIA endpoints are hosted for every CA. The CRL is valid for 7 days, republished every 3.5 days, and again whenever a certificate is revoked.", "hot": ["c-pub", "r-pub", "m4"], "flow": ["m4"], "focus": true}, {"t": "Certificate lifecycle", "c": "Intune delivers certificates through a SCEP profile and renews them at the renewal threshold. On iPhone, a SCEP certificate is revoked and removed when the device is wiped, retired or unenrolled, or leaves the assigned group.", "hot": ["c-ops", "r-ops", "m5"], "flow": ["m5"], "focus": true}, {"t": "What stays your job", "c": "You still design the trust: hierarchy, EKUs, validity, who gets which profile, and which relying parties trust which CA. Cloud PKI issues <b>client</b> certificates to Intune-managed devices; server certificates (VPN gateway, web portal) come from elsewhere.", "hot": ["gc-cloud", "r-ca", "r-ra", "r-ops"], "focus": true}]}</script>
+<script type="application/json" id="dg-network">{"id": "network", "title": "Network view with addresses", "w": 1200, "h": 680, "groups": [{"id": "gn-dev", "x": 20, "y": 30, "w": 230, "h": 280, "style": "dev", "label": "iPhone (Intune-managed)", "sub": "native IKEv2 client"}, {"id": "gn-cf", "x": 20, "y": 340, "w": 230, "h": 320, "style": "net", "label": "Cloudflare DNS · contoso.day", "sub": "both records DNS only"}, {"id": "gn-az", "x": 270, "y": 30, "w": 910, "h": 630, "style": "azure", "label": "Azure · indonesiacentral · rg-contoso-cpki-vpn"}, {"id": "gn-vnet", "x": 450, "y": 70, "w": 480, "h": 570, "style": "vnet", "label": "vnet-contoso-hub · 10.70.0.0/16", "sub": "DNS servers: 10.70.1.4", "icon": "vnet"}, {"id": "gn-gwsn", "x": 465, "y": 125, "w": 220, "h": 215, "style": "subnet", "label": "GatewaySubnet", "sub": "10.70.0.0/27"}, {"id": "gn-dnssn", "x": 700, "y": 125, "w": 215, "h": 215, "style": "subnet", "label": "snet-dns-inbound", "sub": "10.70.1.0/28 · delegated"}, {"id": "gn-pesn", "x": 465, "y": 370, "w": 450, "h": 255, "style": "subnet", "label": "snet-private-endpoints", "sub": "10.70.2.0/24 · NSG"}, {"id": "gn-cae", "x": 950, "y": 330, "w": 215, "h": 295, "style": "ms", "label": "cae-contoso-portal", "sub": "public network access off", "icon": "cae"}], "nodes": [{"id": "n-iph", "x": 135, "y": 175, "icon": "apple", "label": "iPhone", "sub": "VPN address 172.16.201.x", "w": 190}, {"id": "n-cfv", "x": 135, "y": 450, "icon": "dnszone", "label": "vpn.contoso.day", "sub": "CNAME → gateway FQDN", "w": 200}, {"id": "n-cfp", "x": 135, "y": 575, "icon": "dnszone", "label": "portal.contoso.day", "sub": "A → 10.70.2.x (private IP)", "w": 200}, {"id": "n-pip", "x": 360, "y": 232, "icon": "pip", "label": "pip-vgw-contoso-p2s", "sub": "Standard · zones 1-3", "w": 150}, {"id": "n-law", "x": 360, "y": 520, "icon": "law", "label": "log-contoso-cpki-vpn", "sub": "gateway + app logs", "w": 150}, {"id": "n-vgw", "x": 575, "y": 240, "icon": "vgw", "label": "vgw-contoso-p2s", "sub": "VpnGw1AZ · pool 172.16.201.0/24", "w": 200}, {"id": "n-res", "x": 807, "y": 240, "icon": "dnsresolver", "label": "dnspr-contoso-hub", "sub": "inbound endpoint 10.70.1.4", "w": 195}, {"id": "n-pe", "x": 575, "y": 470, "icon": "pe", "label": "pe-cae-contoso-portal", "sub": "NIC 10.70.2.x", "w": 200}, {"id": "n-nsg", "x": 805, "y": 565, "icon": "nsg", "label": "NSG on the subnet", "sub": "web ports from VPN pool + VNet", "w": 200}, {"id": "n-zone", "x": 1057, "y": 200, "icon": "dnszone", "label": "privatelink.indonesiacentral\n.azurecontainerapps.io", "sub": "A record → 10.70.2.x", "w": 210, "h": 110}, {"id": "n-app", "x": 1057, "y": 470, "icon": "containerapp", "label": "ca-contoso-portal", "sub": "Contoso Company Portal", "w": 190}], "edges": [{"id": "w1", "from": "n-iph", "to": "n-cfv", "label": "① DNS lookups"}, {"id": "w2", "from": "n-iph", "to": "n-pip", "label": "② IKEv2\nUDP 500/4500", "lpos": [300, 165]}, {"id": "w3", "from": "n-pip", "to": "n-vgw"}, {"id": "w4", "from": "n-vgw", "to": "n-res", "label": "DNS"}, {"id": "w5", "from": "n-res", "to": "n-zone", "label": null}, {"id": "w6", "from": "n-vgw", "to": "n-pe", "label": "③ HTTPS → 10.70.2.x"}, {"id": "w7", "from": "n-pe", "to": "n-app", "label": "Private Link"}, {"id": "w8", "from": "n-vgw", "to": "n-law", "label": "diagnostics", "lpos": [405, 430]}], "steps": [{"t": "Network view", "c": "Everything is in <code>indonesiacentral</code>: one VNet with three subnets, a zone-redundant VPN gateway, a DNS Private Resolver inbound endpoint, and a private endpoint for the Container Apps environment.", "show": ["gn-dev", "gn-cf", "gn-az", "gn-vnet", "gn-gwsn", "gn-dnssn", "gn-pesn", "gn-cae", "n-iph", "n-cfv", "n-cfp", "n-pip", "n-law", "n-vgw", "n-res", "n-pe", "n-nsg", "n-zone", "n-app", "w1", "w2", "w3", "w4", "w5", "w6", "w7", "w8"]}, {"t": "Find the gateway", "c": "The iPhone looks up <code>vpn.contoso.day</code>. Cloudflare returns a DNS-only CNAME to the gateway's <code>azuregateway-…vpn.azure.com</code> name, which resolves to the gateway public IP.", "hot": ["n-iph", "n-cfv", "w1"], "flow": ["w1"], "tag": "DNS", "focus": true}, {"t": "Build the tunnel", "c": "IKEv2 starts on UDP 500 and moves to UDP 4500 when there is NAT. The gateway checks the Cloud PKI certificate chain, gives the iPhone an address from 172.16.201.0/24, and routes 10.70.0.0/16 through the tunnel.", "hot": ["n-iph", "n-pip", "n-vgw", "w2", "w3"], "flow": ["w2", "w3"], "tag": "IKEv2", "focus": true}, {"t": "Resolve the portal", "c": "<code>portal.contoso.day</code> is a DNS-only A record that points at the private endpoint IP, so it works with iOS split tunnelling. Names in the private zone resolve only through the resolver at 10.70.1.4, over the tunnel.", "hot": ["n-cfp", "n-res", "n-zone", "w4", "w5"], "flow": ["w4", "w5"], "tag": "DNS", "focus": true}, {"t": "Reach the app", "c": "HTTPS to 10.70.2.x enters the private endpoint and reaches the environment over Private Link. The NSG on the endpoint subnet allows web ports only from the VPN pool and the VNet. From the internet, the environment's public URL returns 403.", "hot": ["n-vgw", "n-pe", "n-nsg", "n-app", "w6", "w7"], "flow": ["w6", "w7"], "tag": "HTTPS", "focus": true}, {"t": "See it", "c": "Gateway P2S and IKE diagnostic logs and the environment logs go to <code>log-contoso-cpki-vpn</code>, which Lab 7 queries.", "hot": ["n-vgw", "n-law", "w8"], "flow": ["w8"], "focus": true}]}</script>
+<script src="assets/js/site.js"></script>
+</body></html>
