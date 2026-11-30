@@ -56,12 +56,12 @@ if ! az vm show -g "$TRG" -n "$VM" -o none 2>/dev/null; then
     --subnet snet-test --subnet-address-prefix 10.99.0.0/27 -o none
 fi
 
-# 2. Gateway server root from the VPN client package (Generic/VpnServerRoot.cer), as PEM.
-SRVROOT=""
-if [ -f "$STATE_DIR/vpnclient/Generic/VpnServerRoot.cer" ]; then
-  SRVROOT=$( (openssl x509 -inform der -in "$STATE_DIR/vpnclient/Generic/VpnServerRoot.cer" 2>/dev/null || \
-              openssl x509 -in "$STATE_DIR/vpnclient/Generic/VpnServerRoot.cer") | base64 -w0)
-fi
+# 2. Gateway server root(s) from the VPN client package: Generic/VpnServerRoot.cer or VpnServerRoot.cer_0, _1 ... (DER or PEM).
+SRVROOTS=""
+for c in "$STATE_DIR"/vpnclient/Generic/VpnServerRoot.cer*; do
+  [ -f "$c" ] || continue
+  SRVROOTS="$SRVROOTS $( (openssl x509 -inform der -in "$c" 2>/dev/null || openssl x509 -in "$c") | base64 -w0)"
+done
 
 cat > "$W/remote.sh" <<REMOTE
 set -e
@@ -71,7 +71,7 @@ apt-get -qq install -y strongswan strongswan-pki libstrongswan-extra-plugins dns
 echo '$(base64 -w0 "$W/client.crt")' | base64 -d > /etc/ipsec.d/certs/client.crt
 echo '$(base64 -w0 "$W/client.key")' | base64 -d > /etc/ipsec.d/private/client.key
 chmod -R go-rwx /etc/ipsec.d/private /etc/ipsec.d/certs
-if [ -n "$SRVROOT" ]; then echo '$SRVROOT' | base64 -d > /etc/ipsec.d/cacerts/VpnServerRoot.pem; fi
+i=0; for b in $SRVROOTS; do echo "\$b" | base64 -d > /etc/ipsec.d/cacerts/VpnServerRoot\$i.pem; i=\$((i+1)); done
 cp /etc/ssl/certs/DigiCert_Global_Root_G2.pem /etc/ssl/certs/DigiCert_Global_Root_CA.pem /etc/ipsec.d/cacerts/ 2>/dev/null || true
 cat > /etc/ipsec.conf <<'EOC'
 config setup
@@ -103,8 +103,8 @@ echo "== DNS: $FQDN via 10.70.1.4"
 IP=\$(dig +short @10.70.1.4 $FQDN | tail -1); echo "answer: \${IP:-none}"
 echo "== HTTPS through the tunnel"
 curl -sS -m 20 --resolve $FQDN:443:\$IP https://$FQDN/api/whoami || echo "curl failed"
-echo; echo "== Public path (expect 403)"
-curl -sS -m 20 -o /dev/null -w "HTTP %{http_code}\n" https://$FQDN/ || true
+echo; echo "== Public path, outside the tunnel (expect blocked)"
+curl -sS -m 20 -o /dev/null -w "HTTP %{http_code}\n" https://$FQDN/ 2>&1 || echo "blocked: connection closed (public network access disabled)"
 ipsec down azure >/dev/null 2>&1 || true
 REMOTE
 
